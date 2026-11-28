@@ -44,7 +44,11 @@ class KlijentController extends Controller
             ], 403);
         }
 
-        $today = CarbonImmutable::today();
+        // Prvo naplati dospelo, da se isti iznos ne vodi i dalje kao rezervisan.
+        $recurringTransactions->generateDue(klijentId: $klijent->id);
+        $subscriptions->generateDue(klijentId: $klijent->id);
+
+        $today = $user->today();
         $from = $today->startOfMonth();
         $through = $today->endOfMonth();
         $currency = 'RSD';

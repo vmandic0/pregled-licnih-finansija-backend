@@ -73,15 +73,12 @@ class SubskripcijaController extends Controller
         }
 
         $sledeci = CarbonImmutable::parse($validated['datum_naplate']);
-        while ($sledeci->lessThan(CarbonImmutable::today())) {
-            $sledeci = $validated['ucestalost'] === 'godisnje'
-                ? $sledeci->addYearsNoOverflow()
-                : $sledeci->addMonthNoOverflow();
-        }
         $dan = (int) $sledeci->day;
+        $today = $request->user()->today();
+        $sledeci = $this->firstDateFromToday($sledeci, $validated['ucestalost'], $dan, $today, $subscriptions);
         unset($validated['datum_naplate']);
         $aktivna = (bool) ($validated['aktivna'] ?? true);
-        $naplatiOdmah = $aktivna && $sledeci->isSameDay(CarbonImmutable::today());
+        $naplatiOdmah = $aktivna && $sledeci->isSameDay($today);
 
         if (!empty($validated['request_id'])) {
             $existing = Subskripcija::where('klijent_id', $klijent->id)
@@ -101,27 +98,32 @@ class SubskripcijaController extends Controller
             $naplatiOdmah,
             $subscriptions,
         ) {
-            $subskripcija = Subskripcija::create([
+            $subskripcija = Subskripcija::createOrFirst([
+                'klijent_id' => $klijent->id,
+                'request_id' => $validated['request_id'] ?? null,
+            ], [
                 ...$validated,
                 'naziv' => trim($validated['naziv']),
                 'valuta' => strtoupper($validated['valuta']),
                 'dan_naplate' => $dan,
                 'sledeci_datum' => $sledeci,
                 'aktivna' => $aktivna,
-                'klijent_id' => $klijent->id,
             ]);
 
-            if ($naplatiOdmah) {
+            if ($naplatiOdmah && $subskripcija->wasRecentlyCreated) {
                 $subscriptions->recordInitialCharge($subskripcija, $sledeci);
             }
 
-            return $subskripcija->fresh('kategorija');
+            return $subskripcija;
         });
 
-        return response()->json($subskripcija, 201);
+        return response()->json(
+            $subskripcija->fresh('kategorija'),
+            $subskripcija->wasRecentlyCreated ? 201 : 200,
+        );
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, SubscriptionTransactionService $subscriptions)
     {
         $klijent = $this->klijent($request);
         $subskripcija = Subskripcija::where('klijent_id', $klijent->id)->findOrFail($id);
@@ -149,21 +151,43 @@ class SubskripcijaController extends Controller
         if (isset($validated['valuta'])) {
             $validated['valuta'] = strtoupper($validated['valuta']);
         }
-        if (isset($validated['datum_naplate'])) {
-            $sledeci = CarbonImmutable::parse($validated['datum_naplate']);
-            $dan = (int) $sledeci->day;
-            $ucestalost = $validated['ucestalost'] ?? $subskripcija->ucestalost;
-            while ($sledeci->lessThan(CarbonImmutable::today())) {
-                $sledeci = $ucestalost === 'godisnje'
-                    ? $sledeci->addYearsNoOverflow()
-                    : $sledeci->addMonthNoOverflow();
-            }
-            $validated['sledeci_datum'] = $sledeci;
-            unset($validated['datum_naplate']);
-            $validated['dan_naplate'] = $dan;
-        }
+        $today = $request->user()->today();
 
-        $subskripcija->update($validated);
+        $subskripcija = DB::transaction(function () use ($subskripcija, $validated, $today, $subscriptions) {
+            // Isti lock kao kod naplate, da izmena ne pregazi datum koji naplata upravo pomera.
+            $subskripcija = Subskripcija::whereKey($subskripcija->id)->lockForUpdate()->firstOrFail();
+
+            $trenutni = CarbonImmutable::parse($subskripcija->sledeci_datum);
+            $noviDatum = isset($validated['datum_naplate'])
+                ? CarbonImmutable::parse($validated['datum_naplate'])
+                : null;
+            unset($validated['datum_naplate']);
+
+            // Forma uvek salje datum. Nepromenjen se ne dira, da dospela naplata ne bude preskocena.
+            if ($noviDatum?->isSameDay($trenutni)) {
+                $noviDatum = null;
+            }
+
+            $ponovoAktivirana = !$subskripcija->aktivna && ($validated['aktivna'] ?? false);
+
+            // Meseci tokom pauze se ne naplacuju.
+            if ($noviDatum || $ponovoAktivirana) {
+                $dan = $noviDatum ? (int) $noviDatum->day : (int) $subskripcija->dan_naplate;
+                $validated['dan_naplate'] = $dan;
+                $validated['sledeci_datum'] = $this->firstDateFromToday(
+                    $noviDatum ?? $trenutni,
+                    $validated['ucestalost'] ?? $subskripcija->ucestalost,
+                    $dan,
+                    $today,
+                    $subscriptions,
+                );
+            }
+
+            $subskripcija->update($validated);
+
+            return $subskripcija;
+        });
+
         return response()->json($subskripcija->fresh('kategorija'));
     }
 
@@ -173,6 +197,20 @@ class SubskripcijaController extends Controller
         $subskripcija = Subskripcija::where('klijent_id', $klijent->id)->findOrFail($id);
         $subskripcija->delete();
         return response()->json(['poruka' => 'Subskripcija je obrisana']);
+    }
+
+    private function firstDateFromToday(
+        CarbonImmutable $date,
+        string $frequency,
+        int $billingDay,
+        CarbonImmutable $today,
+        SubscriptionTransactionService $subscriptions,
+    ): CarbonImmutable {
+        while ($date->lessThan($today)) {
+            $date = $subscriptions->nextDate($date, $frequency, $billingDay);
+        }
+
+        return $date;
     }
 
     private function klijent(Request $request): Klijent

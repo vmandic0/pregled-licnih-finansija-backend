@@ -80,6 +80,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Koristi se za korisnike cija zona jos nije poznata. Vremena u bazi ostaju u UTC.
+    'default_user_timezone' => 'Europe/Belgrade',
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

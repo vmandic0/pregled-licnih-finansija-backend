@@ -38,10 +38,12 @@ class GejmifikacijaController extends Controller
 
     public function proveriRedovanUnos($klijentId)
         {
-            $danas = now()->toDateString();
-            
+            $zona = Klijent::findOrFail($klijentId)->user->timezoneName();
+            $sada = now($zona);
+
+            // created_at je u UTC, pa se granice korisnikovog dana prevode u UTC.
             $transakcijaToday = Transakcija::where('klijent_id', $klijentId)
-                ->whereDate('created_at', $danas)
+                ->whereBetween('created_at', [$sada->startOfDay()->utc(), $sada->endOfDay()->utc()])
                 ->count();
 
             if ($transakcijaToday === 1) {
@@ -53,8 +55,9 @@ class GejmifikacijaController extends Controller
     {
         $klijent = Klijent::where('user_id', $request->user()->id)->firstOrFail();
         
-        $mesec = now()->month;
-        $godina = now()->year;
+        $danas = $request->user()->today();
+        $mesec = $danas->month;
+        $godina = $danas->year;
 
         $limiti = Limit::where('user_id', $request->user()->id)->get();
 

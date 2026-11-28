@@ -18,6 +18,9 @@ class Transakcija extends Model
         'datum',
         'valuta',
         'request_id',
+        'subskripcija_id',
+        'ponavljajuca_transakcija_id',
+        'datum_dospeca',
     ];
 
     protected function casts(): array
@@ -25,6 +28,7 @@ class Transakcija extends Model
         return [
             'kolicina' => 'decimal:2',
             'datum' => 'date',
+            'datum_dospeca' => 'date',
         ];
     }
 

@@ -9,7 +9,6 @@ use App\Models\PonavljajucaTransakcija;
 use App\Models\Transakcija;
 use App\Models\User;
 use App\Notifications\FinanceNotification;
-use Carbon\CarbonImmutable;
 
 class FinanceNotificationService
 {
@@ -60,7 +59,7 @@ class FinanceNotificationService
 
     private function createRecurringReminders(User $user, Klijent $klijent): void
     {
-        $tomorrow = CarbonImmutable::tomorrow()->toDateString();
+        $tomorrow = $user->today()->addDay()->toDateString();
 
         PonavljajucaTransakcija::where('klijent_id', $klijent->id)
             ->where('aktivna', true)

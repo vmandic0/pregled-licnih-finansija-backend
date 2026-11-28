@@ -6,6 +6,7 @@ use App\Models\PonavljajucaTransakcija;
 use App\Models\Transakcija;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class RecurringTransactionService
 {
@@ -20,66 +21,93 @@ class RecurringTransactionService
                 $nextDate = CarbonImmutable::parse($ponavljajuca->sledeci_datum);
 
                 while ($nextDate->lessThan($from)) {
-                    $nextDate = $this->nextDate(
-                        $nextDate,
-                        $ponavljajuca->ucestalost,
-                        (int) $ponavljajuca->interval_vrednost,
-                    );
+                    $nextDate = $this->nextDate($nextDate, $ponavljajuca);
                 }
 
                 while ($nextDate->lessThanOrEqualTo($through)) {
                     $total += round((float) $ponavljajuca->kolicina, 2);
-                    $nextDate = $this->nextDate(
-                        $nextDate,
-                        $ponavljajuca->ucestalost,
-                        (int) $ponavljajuca->interval_vrednost,
-                    );
+                    $nextDate = $this->nextDate($nextDate, $ponavljajuca);
                 }
             });
 
         return round($total, 2);
     }
 
-    public function generateDue(?CarbonImmutable $today = null): int
+    public function generateDue(?CarbonImmutable $today = null, ?int $klijentId = null): int
     {
-        $today ??= CarbonImmutable::today();
         $created = 0;
+        // Siri izbor kandidata: UTC+14 je najraniji novi dan na svetu. Tacna provera je po klijentu.
+        $latest = $today ?? CarbonImmutable::now('Pacific/Kiritimati');
 
-        PonavljajucaTransakcija::where('aktivna', true)
-            ->whereDate('sledeci_datum', '<=', $today)
-            ->each(function (PonavljajucaTransakcija $ponavljajuca) use ($today, &$created): void {
-                DB::transaction(function () use ($ponavljajuca, $today, &$created): void {
-                    $nextDate = CarbonImmutable::parse($ponavljajuca->sledeci_datum);
+        $dueIds = PonavljajucaTransakcija::where('aktivna', true)
+            ->whereDate('sledeci_datum', '<=', $latest->toDateString())
+            ->when($klijentId !== null, fn ($query) => $query->where('klijent_id', $klijentId))
+            ->pluck('id');
 
-                    while ($nextDate->lessThanOrEqualTo($today)) {
-                        Transakcija::create([
-                            'klijent_id' => $ponavljajuca->klijent_id,
-                            'kategorija_id' => $ponavljajuca->kategorija_id,
-                            'kolicina' => round((float) $ponavljajuca->kolicina, 2),
-                            'datum' => $nextDate,
-                            'valuta' => 'RSD',
-                        ]);
-                        $created++;
-                        $nextDate = $this->nextDate(
-                            $nextDate,
-                            $ponavljajuca->ucestalost,
-                            (int) $ponavljajuca->interval_vrednost,
-                        );
-                    }
-
-                    $ponavljajuca->update(['sledeci_datum' => $nextDate]);
-                });
-            });
+        foreach ($dueIds as $id) {
+            try {
+                $created += DB::transaction(fn (): int => $this->chargeDue($id, $today));
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
 
         return $created;
     }
 
-    private function nextDate(CarbonImmutable $date, string $frequency, int $interval): CarbonImmutable
+    private function chargeDue(int $id, ?CarbonImmutable $today): int
     {
-        return match ($frequency) {
-            'nedeljno' => $date->addWeeks(max(1, $interval)),
-            'mesecno' => $date->addMonthsNoOverflow(max(1, $interval)),
-            'godisnje' => $date->addYearsNoOverflow(max(1, $interval)),
+        // Zakljucava red i ponovo ga cita: paralelni zahtev ceka i zatim vidi novi datum.
+        $ponavljajuca = PonavljajucaTransakcija::whereKey($id)->lockForUpdate()->first();
+
+        if (!$ponavljajuca || !$ponavljajuca->aktivna) {
+            return 0;
+        }
+
+        $today ??= $ponavljajuca->klijent->user->today();
+        $created = 0;
+        $date = CarbonImmutable::parse($ponavljajuca->sledeci_datum);
+
+        while ($date->lessThanOrEqualTo($today)) {
+            $alreadyCharged = Transakcija::where('ponavljajuca_transakcija_id', $ponavljajuca->id)
+                ->whereDate('datum_dospeca', $date)
+                ->exists();
+
+            if (!$alreadyCharged) {
+                Transakcija::create([
+                    'klijent_id' => $ponavljajuca->klijent_id,
+                    'kategorija_id' => $ponavljajuca->kategorija_id,
+                    'kolicina' => round((float) $ponavljajuca->kolicina, 2),
+                    'datum' => $date,
+                    'valuta' => 'RSD',
+                    'ponavljajuca_transakcija_id' => $ponavljajuca->id,
+                    'datum_dospeca' => $date,
+                ]);
+                $created++;
+            }
+
+            $date = $this->nextDate($date, $ponavljajuca);
+        }
+
+        $ponavljajuca->update(['sledeci_datum' => $date]);
+
+        return $created;
+    }
+
+    private function nextDate(CarbonImmutable $date, PonavljajucaTransakcija $ponavljajuca): CarbonImmutable
+    {
+        $interval = max(1, (int) $ponavljajuca->interval_vrednost);
+
+        if ($ponavljajuca->ucestalost === 'nedeljno') {
+            return $date->addWeeks($interval);
+        }
+
+        $next = match ($ponavljajuca->ucestalost) {
+            'mesecno' => $date->addMonthsNoOverflow($interval),
+            'godisnje' => $date->addYearsNoOverflow($interval),
         };
+
+        // U kracim mesecima uzima poslednji dan, a zatim se vraca na dan naplate.
+        return $next->day(min((int) $ponavljajuca->dan_naplate, $next->daysInMonth));
     }
 }

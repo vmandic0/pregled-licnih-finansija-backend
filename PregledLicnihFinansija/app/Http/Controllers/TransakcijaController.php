@@ -9,6 +9,7 @@ use App\Models\Transakcija;
 use App\Models\User;
 use App\Services\CurrencyConversionService;
 use App\Services\RecurringTransactionService;
+use App\Services\SubscriptionTransactionService;
 use Illuminate\Http\Request;
 
 class TransakcijaController extends Controller
@@ -57,8 +58,11 @@ class TransakcijaController extends Controller
         }
     }
 
-    $transakcija = Transakcija::create([
+    // createOrFirst: ako paralelni zahtev sa istim request_id prvi upise red, vraca taj red.
+    $transakcija = Transakcija::createOrFirst([
         'klijent_id' => $klijent->id,
+        'request_id' => $request->request_id,
+    ], [
         'kategorija_id' => $request->kategorija_id,
         'kolicina' => $currencyConversion->convert(
             (float) $request->kolicina,
@@ -67,8 +71,14 @@ class TransakcijaController extends Controller
         ),
         'datum' => $request->datum,
         'valuta' => 'RSD',
-        'request_id' => $request->request_id,
     ]);
+
+    if (!$transakcija->wasRecentlyCreated) {
+        return response()->json([
+            'message' => 'Transakcija je već dodata.',
+            'transakcija' => $transakcija,
+        ], 200);
+    }
 
     $gejmifikacija = new \App\Http\Controllers\GejmifikacijaController();
     $gejmifikacija->proveriRedovanUnos($klijent->id);
@@ -114,10 +124,11 @@ class TransakcijaController extends Controller
     }
 
     // Use case 6 - Istorija aktivnosti
-    public function index(Request $request, RecurringTransactionService $recurringTransactions)
-    {
-        $recurringTransactions->generateDue();
-
+    public function index(
+        Request $request,
+        RecurringTransactionService $recurringTransactions,
+        SubscriptionTransactionService $subscriptions,
+    ) {
         /** @var User $user */
         $user = $request->user();
         $klijent = Klijent::where('user_id', $user->id)->first();
@@ -127,6 +138,10 @@ class TransakcijaController extends Controller
                 'message' => 'Korisnik nije klijent.'
             ], 403);
         }
+
+        // Pri otvaranju se obradjuju dospele stavke samo prijavljenog klijenta.
+        $recurringTransactions->generateDue(klijentId: $klijent->id);
+        $subscriptions->generateDue(klijentId: $klijent->id);
 
         $transakcije = Transakcija::where('klijent_id', $klijent->id)
             ->with('kategorija')

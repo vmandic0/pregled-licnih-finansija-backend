@@ -18,6 +18,7 @@ use App\Services\FinanceNotificationService;
 use App\Services\CurrencyConversionService;
 use Illuminate\Support\Facades\Route;
 use App\Http\Middleware\IsAdmin;
+use App\Http\Middleware\SyncUserTimezone;
 
 
 use App\Http\Middleware\IsPremium;
@@ -36,7 +37,7 @@ Route::post('/zaboravljena-lozinka', [AuthController::class, 'zaboravljenaLozink
 Route::post('/reset-lozinka', [AuthController::class, 'resetujLozinku'])->middleware('throttle:password-reset');
 
 
-Route::middleware(['auth:sanctum', 'throttle:authenticated-api'])->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezone::class])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/user', function (Request $request) {
         return $request->user()->load('klijent');
@@ -146,8 +147,10 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api'])->group(functio
             }
         }
 
-        $ponavljajuca = PonavljajucaTransakcija::create([
+        $ponavljajuca = PonavljajucaTransakcija::createOrFirst([
             'klijent_id' => $klijent->id,
+            'request_id' => $validated['request_id'] ?? null,
+        ], [
             'kategorija_id' => $validated['kategorija_id'],
             'kolicina' => $currencyConversion->convert(
                 (float) $validated['kolicina'],
@@ -158,10 +161,12 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api'])->group(functio
             'ucestalost' => $validated['ucestalost'],
             'interval_vrednost' => $validated['interval_vrednost'],
             'sledeci_datum' => $validated['sledeci_datum'],
-            'request_id' => $validated['request_id'] ?? null,
         ]);
 
-        return response()->json($ponavljajuca->load('kategorija'), 201);
+        return response()->json(
+            $ponavljajuca->load('kategorija'),
+            $ponavljajuca->wasRecentlyCreated ? 201 : 200,
+        );
     });
 
     Route::delete('/ponavljajuce-transakcije/{id}', function (Request $request, int $id) {

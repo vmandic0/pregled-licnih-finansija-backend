@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -26,6 +27,20 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_demo' => 'boolean',
         ];
+    }
+
+    public function timezoneName(): string
+    {
+        return $this->timezone ?: config('app.default_user_timezone');
+    }
+
+    /**
+     * Danasnji kalendarski datum korisnika, kao ponoc u zoni aplikacije. Tako se moze porediti
+     * sa datumima iz baze; ponoc u zoni korisnika bi bila drugi trenutak.
+     */
+    public function today(): CarbonImmutable
+    {
+        return CarbonImmutable::parse(CarbonImmutable::now($this->timezoneName())->toDateString());
     }
 
     public function isAdmin(): bool

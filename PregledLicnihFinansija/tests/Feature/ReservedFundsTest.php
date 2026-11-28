@@ -9,7 +9,6 @@ use App\Models\Subskripcija;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -55,7 +54,7 @@ class ReservedFundsTest extends TestCase
             'kolicina' => 10,
             'ucestalost' => 'nedeljno',
             'interval_vrednost' => 1,
-            'sledeci_datum' => '2026-11-01',
+            'sledeci_datum' => '2026-11-02',
             'aktivna' => true,
         ]);
         PonavljajucaTransakcija::create([
@@ -64,7 +63,7 @@ class ReservedFundsTest extends TestCase
             'kolicina' => 999,
             'ucestalost' => 'nedeljno',
             'interval_vrednost' => 1,
-            'sledeci_datum' => '2026-11-01',
+            'sledeci_datum' => '2026-11-02',
             'aktivna' => true,
         ]);
         Subskripcija::create([
@@ -75,7 +74,7 @@ class ReservedFundsTest extends TestCase
             'valuta' => 'EUR',
             'dan_naplate' => 1,
             'ucestalost' => 'mesecno',
-            'sledeci_datum' => '2026-11-01',
+            'sledeci_datum' => '2026-11-02',
             'aktivna' => true,
         ]);
 
@@ -89,7 +88,8 @@ class ReservedFundsTest extends TestCase
             ->assertJsonPath('razrada.ponavljajuce_transakcije', 50)
             ->assertJsonPath('razrada.pretplate', 587.5);
 
-        Artisan::call('transactions:generate-recurring');
+        // Na dan dospeca samo otvaranje rezervisanih sredstava pokrece naplatu.
+        CarbonImmutable::setTestNow('2026-11-02 00:01:00');
 
         $this->actingAs($user)
             ->getJson('/api/rezervisana-sredstva')

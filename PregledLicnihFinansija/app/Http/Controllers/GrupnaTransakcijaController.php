@@ -23,7 +23,7 @@ class GrupnaTransakcijaController extends Controller
         $request->validate([
             'naziv' => 'required|string|max:255',
             'ciljIznos' => 'required|numeric|min:0',
-            'rok' => 'nullable|date|after_or_equal:today',
+            'rok' => 'nullable|date|after_or_equal:'.$request->user()->today()->toDateString(),
             'clanovi' => 'array',
             'clanovi.*' => 'exists:klijenti,id',
         ]);
@@ -85,7 +85,7 @@ class GrupnaTransakcijaController extends Controller
                     'klijent_id' => $klijent->id,
                     'iznosUdela' => 0,
                     'valuta' => 'RSD',
-                    'datumUplate' => now(),
+                    'datumUplate' => $request->user()->today(),
                 ]);
 
                 $pozivi = $this->createInvitations($grupa, $klijent, $clanovi);
@@ -258,7 +258,7 @@ class GrupnaTransakcijaController extends Controller
         if ($accepted) {
             UdeoUGrupnojTransakciji::firstOrCreate(
                 ['grupna_transakcija_id' => $poziv->grupna_transakcija_id, 'klijent_id' => $klijent->id],
-                ['iznosUdela' => 0, 'datumUplate' => now()],
+                ['iznosUdela' => 0, 'datumUplate' => $request->user()->today()],
             );
         }
 

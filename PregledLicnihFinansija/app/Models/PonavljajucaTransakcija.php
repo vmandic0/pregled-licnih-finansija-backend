@@ -15,16 +15,26 @@ class PonavljajucaTransakcija extends Model
         'valuta',
         'ucestalost',
         'interval_vrednost',
+        'dan_naplate',
         'sledeci_datum',
         'aktivna',
         'request_id',
     ];
+
+    protected static function booted(): void
+    {
+        // Prvobitni dan se pamti pri kreiranju, da kraci mesec ne pomeri sve sledece datume.
+        static::creating(function (self $ponavljajuca): void {
+            $ponavljajuca->dan_naplate ??= $ponavljajuca->sledeci_datum->day;
+        });
+    }
 
     protected function casts(): array
     {
         return [
             'kolicina' => 'double',
             'interval_vrednost' => 'integer',
+            'dan_naplate' => 'integer',
             'sledeci_datum' => 'date',
             'aktivna' => 'boolean',
         ];
