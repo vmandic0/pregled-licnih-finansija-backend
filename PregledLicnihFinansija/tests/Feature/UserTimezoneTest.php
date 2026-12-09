@@ -112,7 +112,7 @@ class UserTimezoneTest extends TestCase
     {
         $user = $this->client();
         $add = fn () => $this->actingAs($user)->postJson('/api/transakcije', [
-            'kategorija_id' => $this->category->id, 'kolicina' => 1, 'datum' => '2026-12-05',
+            'kategorija_id' => $this->category->id, 'kolicina' => 1, 'datum' => '2026-12-05', 'izvor' => 'banka',
         ])->assertCreated();
 
         // Prvi unos 5.12. u 00:30, drugi istog lokalnog dana, ali sledeceg dana po UTC.

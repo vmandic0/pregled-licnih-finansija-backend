@@ -61,8 +61,19 @@ class KlijentController extends Controller
             $through,
         );
 
+        // Rezervisano po izvoru sredstava. Pretplate su podrazumevano na banci (kartica).
+        $poIzvoru = [];
+        foreach (['banka', 'kes'] as $izvor) {
+            $poIzvoru[$izvor] = round(
+                $recurringTransactions->reservedAmount($klijent->id, $from, $through, $izvor)
+                + $subscriptions->reservedAmount($klijent->id, $currency, $from, $through, $izvor),
+                2,
+            );
+        }
+
         return response()->json([
             'rezervisano' => round($recurringAmount + $subscriptionAmount, 2),
+            'rezervisano_po_izvoru' => $poIzvoru,
             'valuta' => $currency,
             'period' => [
                 'od' => $from->toDateString(),

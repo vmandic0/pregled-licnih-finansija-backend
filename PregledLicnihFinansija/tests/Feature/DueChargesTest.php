@@ -119,14 +119,14 @@ class DueChargesTest extends TestCase
     {
         [$user] = $this->client();
         $requests = [
-            ['/api/transakcije', ['kolicina' => 5, 'datum' => '2026-11-29']],
+            ['/api/transakcije', ['kolicina' => 5, 'datum' => '2026-11-29', 'izvor' => 'banka']],
             ['/api/subskripcije', [
                 'naziv' => 'iCloud', 'iznos' => 5, 'valuta' => 'RSD',
                 'datum_naplate' => '2026-11-29', 'ucestalost' => 'mesecno',
             ]],
             ['/api/ponavljajuce-transakcije', [
                 'kolicina' => 5, 'ucestalost' => 'mesecno',
-                'interval_vrednost' => 1, 'sledeci_datum' => '2026-12-01',
+                'interval_vrednost' => 1, 'sledeci_datum' => '2026-12-01', 'izvor' => 'banka',
             ]],
         ];
 

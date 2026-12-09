@@ -337,6 +337,7 @@ class GrupnaTransakcijaController extends Controller
         $request->validate([
             'iznosUdela' => 'required|numeric|min:0',
             'datumUplate' => 'required|date',
+            'izvor' => 'required|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -370,6 +371,7 @@ class GrupnaTransakcijaController extends Controller
             'iznosUdela' => $amount,
             'valuta' => 'RSD',
             'datumUplate' => $request->datumUplate,
+            'izvor' => $request->izvor,
         ]);
 
         $grupa->trenutnoPrikupljeno += $amount;

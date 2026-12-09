@@ -14,6 +14,7 @@ class UdeoUGrupnojTransakciji extends Model
         'iznosUdela',
         'valuta',
         'datumUplate',
+        'izvor',
     ];
 
     protected function casts(): array

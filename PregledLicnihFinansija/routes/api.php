@@ -62,6 +62,8 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
     Route::get('/transakcije', [TransakcijaController::class, 'index']);
     Route::post('/transakcije', [TransakcijaController::class, 'store']);
     Route::get('/transakcije/filter', [TransakcijaController::class, 'filter']);
+    Route::get('/stanje', [TransakcijaController::class, 'stanje']);
+    Route::put('/stanje/pocetno', [TransakcijaController::class, 'postaviPocetnoStanje']);
     Route::delete('/transakcije/{id}', [TransakcijaController::class, 'destroy']);
 
     Route::get('/subskripcije/popularne', [SubskripcijaController::class, 'popularne']);
@@ -122,6 +124,7 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
             'ucestalost' => ['required', Rule::in(['nedeljno', 'mesecno', 'godisnje'])],
             'interval_vrednost' => ['required', 'integer', 'min:1', 'max:365'],
             'sledeci_datum' => ['required', 'date'],
+            'izvor' => ['required', Rule::in(['banka', 'kes'])],
             'request_id' => ['sometimes', 'nullable', 'string', 'max:64'],
         ]);
         $klijent = Klijent::where('user_id', $request->user()->id)->first();
@@ -161,6 +164,7 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
             'ucestalost' => $validated['ucestalost'],
             'interval_vrednost' => $validated['interval_vrednost'],
             'sledeci_datum' => $validated['sledeci_datum'],
+            'izvor' => $validated['izvor'],
         ]);
 
         return response()->json(

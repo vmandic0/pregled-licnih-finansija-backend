@@ -19,6 +19,7 @@ class PonavljajucaTransakcija extends Model
         'sledeci_datum',
         'aktivna',
         'request_id',
+        'izvor',
     ];
 
     protected static function booted(): void

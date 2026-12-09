@@ -86,7 +86,9 @@ class ReservedFundsTest extends TestCase
             ->assertJsonPath('period.od', '2026-11-01')
             ->assertJsonPath('period.do', '2026-11-30')
             ->assertJsonPath('razrada.ponavljajuce_transakcije', 50)
-            ->assertJsonPath('razrada.pretplate', 587.5);
+            ->assertJsonPath('razrada.pretplate', 587.5)
+            ->assertJsonPath('rezervisano_po_izvoru.banka', 637.5)
+            ->assertJsonPath('rezervisano_po_izvoru.kes', 0);
 
         // Na dan dospeca samo otvaranje rezervisanih sredstava pokrece naplatu.
         CarbonImmutable::setTestNow('2026-11-02 00:01:00');
@@ -103,5 +105,40 @@ class ReservedFundsTest extends TestCase
             'kolicina' => 587.5,
             'valuta' => 'RSD',
         ]);
+    }
+
+    public function test_reserved_funds_are_split_by_source(): void
+    {
+        CarbonImmutable::setTestNow('2026-11-01 10:00:00');
+
+        $user = User::factory()->create(['type' => 'klijent']);
+        $klijent = Klijent::create([
+            'user_id' => $user->id,
+            'net_worth' => 0,
+            'premium_klijent' => false,
+            'preferred_currency' => 'RSD',
+        ]);
+        $category = Kategorija::create(['naziv' => 'Redovni trošak', 'tip' => 'trosak']);
+
+        foreach (['banka' => 100, 'kes' => 30] as $izvor => $iznos) {
+            PonavljajucaTransakcija::create([
+                'klijent_id' => $klijent->id,
+                'kategorija_id' => $category->id,
+                'kolicina' => $iznos,
+                'ucestalost' => 'mesecno',
+                'interval_vrednost' => 1,
+                'dan_naplate' => 15,
+                'sledeci_datum' => '2026-11-15',
+                'aktivna' => true,
+                'izvor' => $izvor,
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->getJson('/api/rezervisana-sredstva')
+            ->assertOk()
+            ->assertJsonPath('rezervisano', 130)
+            ->assertJsonPath('rezervisano_po_izvoru.banka', 100)
+            ->assertJsonPath('rezervisano_po_izvoru.kes', 30);
     }
 }

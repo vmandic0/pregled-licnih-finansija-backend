@@ -10,12 +10,13 @@ use Throwable;
 
 class RecurringTransactionService
 {
-    public function reservedAmount(int $klijentId, CarbonImmutable $from, CarbonImmutable $through): float
+    public function reservedAmount(int $klijentId, CarbonImmutable $from, CarbonImmutable $through, ?string $izvor = null): float
     {
         $total = 0.0;
 
         PonavljajucaTransakcija::where('klijent_id', $klijentId)
             ->where('aktivna', true)
+            ->when($izvor, fn ($query) => $query->where('izvor', $izvor))
             ->whereHas('kategorija', fn ($query) => $query->where('tip', 'trosak'))
             ->each(function (PonavljajucaTransakcija $ponavljajuca) use ($from, $through, &$total): void {
                 $nextDate = CarbonImmutable::parse($ponavljajuca->sledeci_datum);
@@ -82,6 +83,7 @@ class RecurringTransactionService
                     'valuta' => 'RSD',
                     'ponavljajuca_transakcija_id' => $ponavljajuca->id,
                     'datum_dospeca' => $date,
+                    'izvor' => $ponavljajuca->izvor ?? 'banka',
                 ]);
                 $created++;
             }

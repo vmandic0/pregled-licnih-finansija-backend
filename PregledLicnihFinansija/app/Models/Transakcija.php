@@ -21,6 +21,7 @@ class Transakcija extends Model
         'subskripcija_id',
         'ponavljajuca_transakcija_id',
         'datum_dospeca',
+        'izvor',
     ];
 
     protected function casts(): array
