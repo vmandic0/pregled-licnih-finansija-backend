@@ -76,7 +76,7 @@ class Klijent extends Model
         $this->save();
     }
     /**
-     * Stanje po izvoru sredstava: pocetno stanje + prihodi - troskovi - uplaceni udeli u grupama.
+     * Stanje po izvoru sredstava: pocetno stanje + prihodi - troskovi - uplaceni udeli u grupama + prenosi (primljeni - poslati).
      * Sve u RSD. Udeli u grupama nisu transakcije, pa ne ulaze u statistiku prihoda i troskova.
      *
      * @return array{banka: float, kes: float, ukupno: float}
@@ -98,7 +98,13 @@ class Klijent extends Model
                 ->where('izvor', $izvor)
                 ->sum('iznosUdela');
 
-            $stanje[$izvor] = round((float) $this->{"pocetno_stanje_{$izvor}"} + $prihodi - $troskovi - $udeli, 2);
+            $primljeno = (float) Prenos::where('klijent_id', $this->id)->where('u', $izvor)->sum('iznos');
+            $poslato = (float) Prenos::where('klijent_id', $this->id)->where('iz', $izvor)->sum('iznos');
+
+            $stanje[$izvor] = round(
+                (float) $this->{"pocetno_stanje_{$izvor}"} + $prihodi - $troskovi - $udeli + $primljeno - $poslato,
+                2,
+            );
         }
 
         $stanje['ukupno'] = round($stanje['banka'] + $stanje['kes'], 2);

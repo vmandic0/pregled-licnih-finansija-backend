@@ -250,6 +250,69 @@ class TransakcijaController extends Controller
         return response()->json([...$klijent->stanje(), 'valuta' => 'RSD']);
     }
 
+    // Izmena transakcije (kategorija, iznos, datum, izvor sredstava)
+    public function update(Request $request, $id, CurrencyConversionService $currencyConversion)
+    {
+        $validated = $request->validate([
+            'kategorija_id' => 'sometimes|required|exists:kategorije,id',
+            'kolicina' => 'sometimes|required|numeric|decimal:0,2|gt:0',
+            'datum' => 'sometimes|required|date',
+            'izvor' => 'sometimes|required|in:banka,kes',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        $klijent = Klijent::where('user_id', $user->id)->first();
+
+        if (!$klijent) {
+            return response()->json(['message' => 'Korisnik nije klijent.'], 403);
+        }
+
+        $transakcija = Transakcija::where('id', $id)->where('klijent_id', $klijent->id)->first();
+
+        if (!$transakcija) {
+            return response()->json(['message' => 'Transakcija nije pronađena.'], 404);
+        }
+
+        if (isset($validated['kategorija_id'])) {
+            $dostupna = Kategorija::whereKey($validated['kategorija_id'])
+                ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $user->id))
+                ->exists();
+
+            if (!$dostupna) {
+                return response()->json(['message' => 'Izabrana kategorija nije dostupna.'], 403);
+            }
+        }
+
+        // Iznos se menja samo ako je poslat, da se neizmenjen iznos ne preracunava po novom kursu.
+        if (isset($validated['kolicina'])) {
+            $validated['kolicina'] = round($currencyConversion->convert(
+                (float) $validated['kolicina'],
+                $klijent->preferred_currency ?: 'RSD',
+                'RSD',
+            ), 2);
+        }
+
+        $transakcija->update($validated);
+
+        if ($klijent->isPremium()) {
+            $klijent->azurirajNetWorth();
+        }
+
+        $upozorenje = null;
+        $transakcija->load('kategorija');
+        if ($transakcija->kategorija->tip === 'trosak' && $klijent->stanje()[$transakcija->izvor] < 0) {
+            $naziv = $transakcija->izvor === 'kes' ? 'kešu' : 'banci';
+            $upozorenje = "Stanje u {$naziv} je negativno. Proverite da li ste uneli sve prihode.";
+        }
+
+        return response()->json([
+            'message' => 'Transakcija uspešno izmenjena.',
+            'transakcija' => $transakcija,
+            'upozorenje' => $upozorenje,
+        ]);
+    }
+
     // Brisanje transakcije
     public function destroy(Request $request, $id)
     {

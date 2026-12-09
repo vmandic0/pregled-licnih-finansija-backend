@@ -249,6 +249,11 @@ class GrupnaTransakcijaController extends Controller
             return response()->json(['message' => 'Poziv je istekao.'], 422);
         }
 
+        if ($poziv->grupa->jeZatvorena()) {
+            $poziv->update(['status' => 'istekao', 'odgovoreno_at' => now()]);
+            return response()->json(['message' => 'Grupa je zatvorena.'], 422);
+        }
+
         $accepted = $odgovor === 'prihvati';
         $poziv->update([
             'status' => $accepted ? 'prihvacen' : 'odbijen',
@@ -350,6 +355,10 @@ class GrupnaTransakcijaController extends Controller
 
         $grupa = GrupnaTransakcija::findOrFail($id);
 
+        if ($grupa->jeZatvorena()) {
+            return response()->json(['message' => 'Grupa je zatvorena i ne prima nove uplate.'], 422);
+        }
+
         // Proveri da li je klijent clan grupe
         $jeClan = UdeoUGrupnojTransakciji::where('grupna_transakcija_id', $id)
             ->where('klijent_id', $klijent->id)
@@ -404,6 +413,10 @@ class GrupnaTransakcijaController extends Controller
             return response()->json(['message' => 'Nemate pristup ovoj grupi.'], 403);
         }
 
+        if ($grupa->jeZatvorena()) {
+            return response()->json(['message' => 'Grupa je zatvorena i ne prima nove članove.'], 422);
+        }
+
         $noviClan = Klijent::visibleTo($klijent)->find($request->klijent_id);
 
         if (!$noviClan) {
@@ -450,8 +463,29 @@ class GrupnaTransakcijaController extends Controller
             return response()->json(['message' => 'Grupa nije pronadjena ili nemate pristup.'], 404);
         }
 
-        $grupa->delete();
+        // Grupa bez uplata se brise. Sa uplatama se samo zatvara: udeli ostaju kao potroseni
+        // u stanju clanova, jer brisanje grupe ne sme tiho da vrati novac svima.
+        $imaUplata = UdeoUGrupnojTransakciji::where('grupna_transakcija_id', $grupa->id)
+            ->where('iznosUdela', '>', 0)
+            ->exists();
 
-        return response()->json(['message' => 'Grupa uspešno obrisana.']);
+        if (!$imaUplata) {
+            $grupa->delete();
+
+            return response()->json(['message' => 'Grupa uspešno obrisana.', 'zatvorena' => false]);
+        }
+
+        if (!$grupa->jeZatvorena()) {
+            $grupa->update(['zatvorena_at' => now()]);
+            GrupnaTransakcijaPoziv::where('grupna_transakcija_id', $grupa->id)
+                ->where('status', 'na_cekanju')
+                ->update(['status' => 'istekao', 'odgovoreno_at' => now()]);
+        }
+
+        return response()->json([
+            'message' => 'Grupa je zatvorena. Uplaćeni udeli ostaju evidentirani kao potrošeni.',
+            'zatvorena' => true,
+            'grupa' => $grupa->fresh(),
+        ]);
     }
 }

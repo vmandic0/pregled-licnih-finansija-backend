@@ -5,6 +5,7 @@ use App\Http\Controllers\SubskripcijaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KategorijaController;
 use App\Http\Controllers\TransakcijaController;
+use App\Http\Controllers\PrenosController;
 use App\Http\Controllers\LimitController;
 use App\Http\Controllers\KreditController;
 use App\Http\Controllers\KlijentController;
@@ -63,7 +64,11 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
     Route::post('/transakcije', [TransakcijaController::class, 'store']);
     Route::get('/transakcije/filter', [TransakcijaController::class, 'filter']);
     Route::get('/stanje', [TransakcijaController::class, 'stanje']);
+    Route::get('/prenosi', [PrenosController::class, 'index']);
+    Route::post('/prenosi', [PrenosController::class, 'store']);
+    Route::delete('/prenosi/{id}', [PrenosController::class, 'destroy']);
     Route::put('/stanje/pocetno', [TransakcijaController::class, 'postaviPocetnoStanje']);
+    Route::put('/transakcije/{id}', [TransakcijaController::class, 'update']);
     Route::delete('/transakcije/{id}', [TransakcijaController::class, 'destroy']);
 
     Route::get('/subskripcije/popularne', [SubskripcijaController::class, 'popularne']);

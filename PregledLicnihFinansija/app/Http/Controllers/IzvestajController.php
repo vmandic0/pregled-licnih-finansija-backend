@@ -32,6 +32,7 @@ class IzvestajController extends Controller
             'mesec' => $mesec,
             'godina' => $godina,
             'transakcije' => $transakcije,
+            'izvor' => $izvor,
             'ukupni_prihodi' => $prihodi,
             'ukupni_troskovi' => $troskovi,
             'bilans' => $prihodi - $troskovi,
@@ -58,6 +59,7 @@ class IzvestajController extends Controller
 
         return [
             'godina' => $godina,
+            'izvor' => $izvor,
             'meseci' => $mesecniPodaci,
             'ukupni_prihodi' => $ukupniPrihodi,
             'ukupni_troskovi' => $ukupniTroskovi,
@@ -177,7 +179,7 @@ class IzvestajController extends Controller
 
         $callback = function() use ($podaci) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['ID', 'Datum', 'Kategorija', 'Tip', 'Iznos']);
+            fputcsv($file, ['ID', 'Datum', 'Kategorija', 'Tip', 'Izvor', 'Iznos']);
 
             foreach ($podaci['transakcije'] as $t) {
                 fputcsv($file, [
@@ -185,14 +187,15 @@ class IzvestajController extends Controller
                     $t->datum,
                     $t->kategorija->naziv,
                     $t->kategorija->tip,
+                    $t->izvor === 'kes' ? 'Keš' : 'Banka',
                     $t->kolicina,
                 ]);
             }
 
             fputcsv($file, []);
-            fputcsv($file, ['', '', '', 'Ukupni prihodi', $podaci['ukupni_prihodi']]);
-            fputcsv($file, ['', '', '', 'Ukupni troškovi', $podaci['ukupni_troskovi']]);
-            fputcsv($file, ['', '', '', 'Bilans', $podaci['bilans']]);
+            fputcsv($file, ['', '', '', '', 'Ukupni prihodi', $podaci['ukupni_prihodi']]);
+            fputcsv($file, ['', '', '', '', 'Ukupni troškovi', $podaci['ukupni_troskovi']]);
+            fputcsv($file, ['', '', '', '', 'Bilans', $podaci['bilans']]);
 
             fclose($file);
         };
@@ -225,6 +228,7 @@ class IzvestajController extends Controller
 
         $callback = function() use ($podaci) {
             $file = fopen('php://output', 'w');
+            fputcsv($file, ['Izvor', $podaci['izvor'] === 'kes' ? 'Keš' : ($podaci['izvor'] === 'banka' ? 'Banka' : 'Sve')]);
             fputcsv($file, ['Mesec', 'Ukupni prihodi', 'Ukupni troškovi', 'Bilans']);
 
             foreach ($podaci['meseci'] as $m) {

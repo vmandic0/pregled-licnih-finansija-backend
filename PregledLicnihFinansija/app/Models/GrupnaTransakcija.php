@@ -17,6 +17,7 @@ class GrupnaTransakcija extends Model
         'trenutnoPrikupljeno',
         'valuta',
         'rok',
+        'zatvorena_at',
     ];
 
     protected function casts(): array
@@ -25,6 +26,7 @@ class GrupnaTransakcija extends Model
             'ciljIznos' => 'double',
             'trenutnoPrikupljeno' => 'double',
             'rok' => 'date:Y-m-d',
+            'zatvorena_at' => 'datetime',
         ];
     }
 
@@ -41,6 +43,11 @@ class GrupnaTransakcija extends Model
     public function pozivi()
     {
         return $this->hasMany(GrupnaTransakcijaPoziv::class, 'grupna_transakcija_id');
+    }
+
+    public function jeZatvorena(): bool
+    {
+        return $this->zatvorena_at !== null;
     }
 
     // Use case 10 - proverava stanje prikupljanja

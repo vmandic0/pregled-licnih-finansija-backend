@@ -15,6 +15,7 @@
 </head>
 <body>
     <h1>Godisnji izvestaj - {{ $godina }}</h1>
+    <p><strong>Izvor sredstava:</strong> {{ ($izvor ?? null) === 'kes' ? 'Keš' : (($izvor ?? null) === 'banka' ? 'Banka' : 'Banka i keš') }}</p>
     <table>
         <thead>
             <tr>

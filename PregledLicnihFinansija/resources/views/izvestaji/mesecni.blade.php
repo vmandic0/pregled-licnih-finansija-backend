@@ -13,12 +13,14 @@
 </head>
 <body>
     <h1>Mesecni izvestaj - {{ $mesec }}/{{ $godina }}</h1>
+    <p><strong>Izvor sredstava:</strong> {{ ($izvor ?? null) === 'kes' ? 'Keš' : (($izvor ?? null) === 'banka' ? 'Banka' : 'Banka i keš') }}</p>
     <table>
         <thead>
             <tr>
                 <th>Datum</th>
                 <th>Kategorija</th>
                 <th>Tip</th>
+                <th>Izvor</th>
                 <th>Iznos</th>
             </tr>
         </thead>
@@ -28,6 +30,7 @@
                 <td>{{ $t->datum }}</td>
                 <td>{{ $t->kategorija->naziv }}</td>
                 <td>{{ $t->kategorija->tip }}</td>
+                <td>{{ $t->izvor === 'kes' ? 'Keš' : 'Banka' }}</td>
                 <td>{{ $t->kolicina }}</td>
             </tr>
             @endforeach
