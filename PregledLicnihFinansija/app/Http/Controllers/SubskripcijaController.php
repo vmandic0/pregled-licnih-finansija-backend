@@ -59,6 +59,7 @@ class SubskripcijaController extends Controller
             'ucestalost' => ['required', 'in:mesecno,godisnje'],
             'kategorija_id' => ['required', 'exists:kategorije,id'],
             'aktivna' => ['sometimes', 'boolean'],
+            'izvor' => ['sometimes', 'in:banka,kes'],
             'request_id' => ['sometimes', 'nullable', 'string', 'max:64'],
         ]);
 
@@ -103,6 +104,7 @@ class SubskripcijaController extends Controller
                 'request_id' => $validated['request_id'] ?? null,
             ], [
                 ...$validated,
+                'izvor' => $validated['izvor'] ?? 'banka',
                 'naziv' => trim($validated['naziv']),
                 'valuta' => strtoupper($validated['valuta']),
                 'dan_naplate' => $dan,
@@ -136,6 +138,7 @@ class SubskripcijaController extends Controller
             'ucestalost' => ['sometimes', 'required', 'in:mesecno,godisnje'],
             'kategorija_id' => ['sometimes', 'required', 'exists:kategorije,id'],
             'aktivna' => ['sometimes', 'boolean'],
+            'izvor' => ['sometimes', 'in:banka,kes'],
         ]);
 
         if (isset($validated['kategorija_id'])) {

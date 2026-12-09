@@ -45,6 +45,7 @@ class CurrencyNormalizationTest extends TestCase
                 'kategorija_id' => $kategorija->id,
                 'kolicina' => 10,
                 'datum' => '2026-11-25',
+                'izvor' => 'banka',
             ])
             ->assertCreated();
 
@@ -61,6 +62,7 @@ class CurrencyNormalizationTest extends TestCase
                 'ucestalost' => 'mesecno',
                 'interval_vrednost' => 1,
                 'sledeci_datum' => '2026-12-01',
+                'izvor' => 'banka',
             ])
             ->assertCreated();
 
@@ -127,6 +129,7 @@ class CurrencyNormalizationTest extends TestCase
             ->postJson('/api/grupe/'.$groupResponse->json('grupa.id').'/uplati', [
                 'iznosUdela' => 20,
                 'datumUplate' => '2026-11-25',
+                'izvor' => 'kes',
             ])
             ->assertCreated()
             ->assertJsonPath('udeo.valuta', 'RSD');

@@ -10,9 +10,15 @@ use Illuminate\Http\Request;
 
 class IzvestajController extends Controller
 {
-    private function getPodatkeIzvestaja(Klijent $klijent, int $mesec, int $godina): array
+    private function izvor(Request $request): ?string
+    {
+        return $request->input('izvor') ?: null;
+    }
+
+    private function getPodatkeIzvestaja(Klijent $klijent, int $mesec, int $godina, ?string $izvor = null): array
     {
         $transakcije = Transakcija::where('klijent_id', $klijent->id)
+            ->when($izvor, fn ($q) => $q->where('izvor', $izvor))
             ->whereMonth('datum', $mesec)
             ->whereYear('datum', $godina)
             ->with('kategorija')
@@ -32,14 +38,14 @@ class IzvestajController extends Controller
         ];
     }
 
-    private function getPodatkeGodisnjeg(Klijent $klijent, int $godina): array
+    private function getPodatkeGodisnjeg(Klijent $klijent, int $godina, ?string $izvor = null): array
     {
         $mesecniPodaci = [];
         $ukupniPrihodi = 0;
         $ukupniTroskovi = 0;
 
         for ($mesec = 1; $mesec <= 12; $mesec++) {
-            $podaci = $this->getPodatkeIzvestaja($klijent, $mesec, $godina);
+            $podaci = $this->getPodatkeIzvestaja($klijent, $mesec, $godina, $izvor);
             $mesecniPodaci[] = [
                 'mesec' => $mesec,
                 'ukupni_prihodi' => $podaci['ukupni_prihodi'],
@@ -65,6 +71,7 @@ class IzvestajController extends Controller
         $request->validate([
             'mesec' => 'required|integer|min:1|max:12',
             'godina' => 'required|integer|min:2000|max:2100',
+            'izvor' => 'sometimes|nullable|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -75,7 +82,7 @@ class IzvestajController extends Controller
             return response()->json(['message' => 'Korisnik nije klijent.'], 403);
         }
 
-        $podaci = $this->getPodatkeIzvestaja($klijent, $request->mesec, $request->godina);
+        $podaci = $this->getPodatkeIzvestaja($klijent, $request->mesec, $request->godina, $this->izvor($request));
 
         return response()->json($podaci);
     }
@@ -85,6 +92,7 @@ class IzvestajController extends Controller
     {
         $request->validate([
             'godina' => 'required|integer|min:2000|max:2100',
+            'izvor' => 'sometimes|nullable|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -95,7 +103,7 @@ class IzvestajController extends Controller
             return response()->json(['message' => 'Korisnik nije klijent.'], 403);
         }
 
-        return response()->json($this->getPodatkeGodisnjeg($klijent, $request->godina));
+        return response()->json($this->getPodatkeGodisnjeg($klijent, $request->godina, $this->izvor($request)));
     }
 
     // Export mesečnog izveštaja kao PDF
@@ -104,6 +112,7 @@ class IzvestajController extends Controller
         $request->validate([
             'mesec' => 'required|integer|min:1|max:12',
             'godina' => 'required|integer|min:2000|max:2100',
+            'izvor' => 'sometimes|nullable|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -114,7 +123,7 @@ class IzvestajController extends Controller
             return response()->json(['message' => 'Korisnik nije klijent.'], 403);
         }
 
-        $podaci = $this->getPodatkeIzvestaja($klijent, $request->mesec, $request->godina);
+        $podaci = $this->getPodatkeIzvestaja($klijent, $request->mesec, $request->godina, $this->izvor($request));
         $pdf = Pdf::loadView('izvestaji.mesecni', $podaci);
 
         return $pdf->download("izvestaj_{$request->godina}_{$request->mesec}.pdf");
@@ -125,6 +134,7 @@ class IzvestajController extends Controller
     {
         $request->validate([
             'godina' => 'required|integer|min:2000|max:2100',
+            'izvor' => 'sometimes|nullable|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -135,7 +145,7 @@ class IzvestajController extends Controller
             return response()->json(['message' => 'Korisnik nije klijent.'], 403);
         }
 
-        $podaci = $this->getPodatkeGodisnjeg($klijent, $request->godina);
+        $podaci = $this->getPodatkeGodisnjeg($klijent, $request->godina, $this->izvor($request));
         $pdf = Pdf::loadView('izvestaji.godisnji', $podaci);
 
         return $pdf->download("izvestaj_{$request->godina}.pdf");
@@ -147,6 +157,7 @@ class IzvestajController extends Controller
         $request->validate([
             'mesec' => 'required|integer|min:1|max:12',
             'godina' => 'required|integer|min:2000|max:2100',
+            'izvor' => 'sometimes|nullable|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -157,7 +168,7 @@ class IzvestajController extends Controller
             return response()->json(['message' => 'Korisnik nije klijent.'], 403);
         }
 
-        $podaci = $this->getPodatkeIzvestaja($klijent, $request->mesec, $request->godina);
+        $podaci = $this->getPodatkeIzvestaja($klijent, $request->mesec, $request->godina, $this->izvor($request));
 
         $headers = [
             'Content-Type' => 'text/csv',
@@ -194,6 +205,7 @@ class IzvestajController extends Controller
     {
         $request->validate([
             'godina' => 'required|integer|min:2000|max:2100',
+            'izvor' => 'sometimes|nullable|in:banka,kes',
         ]);
 
         /** @var User $user */
@@ -204,7 +216,7 @@ class IzvestajController extends Controller
             return response()->json(['message' => 'Korisnik nije klijent.'], 403);
         }
 
-        $podaci = $this->getPodatkeGodisnjeg($klijent, $request->godina);
+        $podaci = $this->getPodatkeGodisnjeg($klijent, $request->godina, $this->izvor($request));
 
         $headers = [
             'Content-Type' => 'text/csv',

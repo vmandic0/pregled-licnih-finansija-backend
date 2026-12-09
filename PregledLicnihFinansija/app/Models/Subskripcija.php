@@ -19,6 +19,7 @@ class Subskripcija extends Model
         'sledeci_datum',
         'aktivna',
         'request_id',
+        'izvor',
     ];
 
     protected function casts(): array

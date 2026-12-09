@@ -19,11 +19,13 @@ class SubscriptionTransactionService
         string $currency,
         CarbonImmutable $from,
         CarbonImmutable $through,
+        ?string $izvor = null,
     ): float {
         $total = 0.0;
 
         Subskripcija::where('klijent_id', $klijentId)
             ->where('aktivna', true)
+            ->when($izvor, fn ($query) => $query->where('izvor', $izvor))
             ->whereHas('kategorija', fn ($query) => $query->where('tip', 'trosak'))
             ->with('klijent')
             ->each(function (Subskripcija $sub) use ($currency, $from, $through, &$total): void {
@@ -130,6 +132,7 @@ class SubscriptionTransactionService
             'valuta' => 'RSD',
             'subskripcija_id' => $sub->id,
             'datum_dospeca' => $date,
+            'izvor' => $sub->izvor ?? 'banka',
         ]);
 
         return true;

@@ -23,6 +23,7 @@ class TransakcijaController extends Controller
         'kategorija_id' => 'required|exists:kategorije,id',
         'kolicina' => 'required|numeric|decimal:0,2',
         'datum' => 'required|date',
+        'izvor' => 'required|in:banka,kes',
         'request_id' => 'sometimes|nullable|string|max:64',
     ]);
 
@@ -71,6 +72,7 @@ class TransakcijaController extends Controller
         ),
         'datum' => $request->datum,
         'valuta' => 'RSD',
+        'izvor' => $request->izvor,
     ]);
 
     if (!$transakcija->wasRecentlyCreated) {
@@ -113,6 +115,16 @@ class TransakcijaController extends Controller
 
 
 
+    }
+
+    // Negativno stanje je dozvoljeno, korisnik samo dobija upozorenje (npr. zaboravio je podizanje sa bankomata).
+    if ($kategorija->tip === 'trosak') {
+        $stanjeIzvora = $klijent->stanje()[$request->izvor];
+        if ($stanjeIzvora < 0) {
+            $nazivIzvora = $request->izvor === 'kes' ? 'kešu' : 'banci';
+            $upozorenjeStanje = "Stanje u {$nazivIzvora} je negativno. Proverite da li ste uneli sve prihode.";
+            $upozorenje = $upozorenje ? "{$upozorenje} {$upozorenjeStanje}" : $upozorenjeStanje;
+        }
     }
 
     return response()->json([
@@ -174,6 +186,10 @@ class TransakcijaController extends Controller
             $query->where('kategorija_id', $request->kategorija_id);
         }
 
+        if (in_array($request->input('izvor'), ['banka', 'kes'], true)) {
+            $query->where('izvor', $request->input('izvor'));
+        }
+
         if ($request->has('od') && $request->has('do')) {
             $query->whereBetween('datum', [$request->od, $request->do]);
         }
@@ -184,6 +200,54 @@ class TransakcijaController extends Controller
         });
 
         return response()->json($transakcije);
+    }
+
+    // Stanje banke i kesa
+    public function stanje(Request $request, RecurringTransactionService $recurringTransactions, SubscriptionTransactionService $subscriptions)
+    {
+        $klijent = Klijent::where('user_id', $request->user()->id)->first();
+
+        if (!$klijent) {
+            return response()->json(['message' => 'Korisnik nije klijent.'], 403);
+        }
+
+        $recurringTransactions->generateDue(klijentId: $klijent->id);
+        $subscriptions->generateDue(klijentId: $klijent->id);
+
+        return response()->json([
+            ...$klijent->stanje(),
+            'pocetno' => [
+                'banka' => (float) $klijent->pocetno_stanje_banka,
+                'kes' => (float) $klijent->pocetno_stanje_kes,
+            ],
+            'valuta' => 'RSD',
+        ]);
+    }
+
+    public function postaviPocetnoStanje(Request $request, CurrencyConversionService $currencyConversion)
+    {
+        $validated = $request->validate([
+            'banka' => 'required|numeric|decimal:0,2',
+            'kes' => 'required|numeric|decimal:0,2',
+        ]);
+
+        $klijent = Klijent::where('user_id', $request->user()->id)->first();
+
+        if (!$klijent) {
+            return response()->json(['message' => 'Korisnik nije klijent.'], 403);
+        }
+
+        $valuta = $klijent->preferred_currency ?: 'RSD';
+        $klijent->update([
+            'pocetno_stanje_banka' => round($currencyConversion->convert((float) $validated['banka'], $valuta, 'RSD'), 2),
+            'pocetno_stanje_kes' => round($currencyConversion->convert((float) $validated['kes'], $valuta, 'RSD'), 2),
+        ]);
+
+        if ($klijent->isPremium()) {
+            $klijent->azurirajNetWorth();
+        }
+
+        return response()->json([...$klijent->stanje(), 'valuta' => 'RSD']);
     }
 
     // Brisanje transakcije

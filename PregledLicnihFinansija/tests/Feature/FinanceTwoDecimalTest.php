@@ -40,6 +40,7 @@ class FinanceTwoDecimalTest extends TestCase
                 'kategorija_id' => $kategorija->id,
                 'kolicina' => 365.82,
                 'datum' => '2026-11-23',
+                'izvor' => 'banka',
             ]);
 
         $transactionResponse
@@ -73,6 +74,7 @@ class FinanceTwoDecimalTest extends TestCase
                 'kategorija_id' => $kategorija->id,
                 'kolicina' => 365.821,
                 'datum' => '2026-11-23',
+                'izvor' => 'banka',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('kolicina');

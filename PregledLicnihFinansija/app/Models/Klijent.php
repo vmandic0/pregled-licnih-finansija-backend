@@ -17,6 +17,8 @@ class Klijent extends Model
         'net_worth',
         'premium_klijent',
         'preferred_currency',
+        'pocetno_stanje_banka',
+        'pocetno_stanje_kes',
     ];
 
     protected function casts(): array
@@ -24,6 +26,8 @@ class Klijent extends Model
         return [
             'net_worth' => 'double',
             'premium_klijent' => 'boolean',
+            'pocetno_stanje_banka' => 'decimal:2',
+            'pocetno_stanje_kes' => 'decimal:2',
         ];
     }
 
@@ -66,9 +70,42 @@ class Klijent extends Model
             ->get()
             ->sum(fn($k) => $k->pozajmljenaCifra * (1 + $k->kamatnaStopa / 100));
 
-        $this->net_worth = round($prihodi - $troskovi - $dugovi, 2);
+        $pocetno = (float) $this->pocetno_stanje_banka + (float) $this->pocetno_stanje_kes;
+
+        $this->net_worth = round($pocetno + $prihodi - $troskovi - $dugovi, 2);
         $this->save();
     }
+    /**
+     * Stanje po izvoru sredstava: pocetno stanje + prihodi - troskovi - uplaceni udeli u grupama.
+     * Sve u RSD. Udeli u grupama nisu transakcije, pa ne ulaze u statistiku prihoda i troskova.
+     *
+     * @return array{banka: float, kes: float, ukupno: float}
+     */
+    public function stanje(): array
+    {
+        $stanje = [];
+
+        foreach (['banka', 'kes'] as $izvor) {
+            $prihodi = (float) Transakcija::where('klijent_id', $this->id)
+                ->where('izvor', $izvor)
+                ->whereHas('kategorija', fn ($q) => $q->where('tip', 'prihod'))
+                ->sum('kolicina');
+            $troskovi = (float) Transakcija::where('klijent_id', $this->id)
+                ->where('izvor', $izvor)
+                ->whereHas('kategorija', fn ($q) => $q->where('tip', 'trosak'))
+                ->sum('kolicina');
+            $udeli = (float) UdeoUGrupnojTransakciji::where('klijent_id', $this->id)
+                ->where('izvor', $izvor)
+                ->sum('iznosUdela');
+
+            $stanje[$izvor] = round((float) $this->{"pocetno_stanje_{$izvor}"} + $prihodi - $troskovi - $udeli, 2);
+        }
+
+        $stanje['ukupno'] = round($stanje['banka'] + $stanje['kes'], 2);
+
+        return $stanje;
+    }
+
     public function getNetWorth(): float
     {
         $this->azurirajNetWorth();
