@@ -13,7 +13,7 @@ class AdminController extends Controller
 {
     public function korisnici()
     {
-        $korisnici = User::with('klijent')->get();
+        $korisnici = User::with('klijent')->whereNull('obrisan_at')->get();
         return response()->json($korisnici);
     }
 

@@ -6,6 +6,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KategorijaController;
 use App\Http\Controllers\TransakcijaController;
 use App\Http\Controllers\PrenosController;
+use App\Http\Controllers\NalogController;
+use App\Http\Middleware\BlokirajNalogZaBrisanje;
 use App\Http\Controllers\DevizeController;
 use App\Http\Controllers\MenjacnicaController;
 use App\Http\Controllers\LozinkaController;
@@ -30,6 +32,14 @@ use App\Models\PonavljajucaTransakcija;
 use App\Models\Klijent;
 use Illuminate\Validation\Rule;
 
+// Poziva ga spoljasnji cron jednom dnevno (Render nema scheduler na besplatnom planu).
+Route::post('/odrzavanje/obrisi-naloge', function (Request $request, App\Services\NalogService $nalozi) {
+    $tajna = (string) config('services.cron.secret');
+    abort_if($tajna === '' || !hash_equals($tajna, (string) $request->header('X-Cron-Secret')), 404);
+
+    return response()->json(['obrisano' => $nalozi->obrisiDospele()]);
+})->middleware('throttle:password-reset');
+
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::get('/csrf-token', function (Request $request) {
@@ -41,7 +51,7 @@ Route::post('/zaboravljena-lozinka', [AuthController::class, 'zaboravljenaLozink
 Route::post('/reset-lozinka', [AuthController::class, 'resetujLozinku'])->middleware('throttle:password-reset');
 
 
-Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezone::class])->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezone::class, BlokirajNalogZaBrisanje::class])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/user', function (Request $request) {
         return $request->user()->load('klijent');
@@ -231,6 +241,13 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
 
     Route::get('/profil', [KlijentController::class, 'profil']);
     Route::get('/rezervisana-sredstva', [KlijentController::class, 'reservedFunds']);
+
+    // Profil i brisanje naloga
+    Route::put('/profil', [NalogController::class, 'izmeniProfil']);
+    Route::get('/profil/izvoz', [NalogController::class, 'izvoz']);
+    Route::get('/nalog/brisanje', [NalogController::class, 'status']);
+    Route::post('/nalog/obrisi', [NalogController::class, 'zakaziBrisanje'])->middleware('throttle:password-change');
+    Route::post('/nalog/vrati', [NalogController::class, 'vrati']);
 
     // Promena lozinke
     Route::middleware('throttle:password-change')->group(function () {

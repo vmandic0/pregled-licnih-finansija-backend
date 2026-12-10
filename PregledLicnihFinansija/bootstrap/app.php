@@ -29,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('transactions:generate-recurring')->dailyAt('00:05');
+        $schedule->command('accounts:purge')->dailyAt('00:30');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

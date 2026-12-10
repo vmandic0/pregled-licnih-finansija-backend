@@ -26,6 +26,8 @@ class User extends Authenticatable
             'age_confirmed_at' => 'datetime',
             'password' => 'hashed',
             'is_demo' => 'boolean',
+            'zakazano_brisanje_at' => 'datetime',
+            'obrisan_at' => 'datetime',
         ];
     }
 

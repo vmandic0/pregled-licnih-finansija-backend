@@ -57,7 +57,10 @@ class Klijent extends Model
      */
     public function scopeVisibleTo($query, Klijent $viewer)
     {
-        return $query->whereHas('user', fn ($user) => $user->where('is_demo', (bool) $viewer->user->is_demo));
+        return $query->whereHas('user', fn ($user) => $user
+            ->where('is_demo', (bool) $viewer->user->is_demo)
+            ->whereNull('zakazano_brisanje_at')
+            ->whereNull('obrisan_at'));
     }
 
     public function isPremium(): bool

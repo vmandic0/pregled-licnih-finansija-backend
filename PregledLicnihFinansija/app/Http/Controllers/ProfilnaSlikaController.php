@@ -24,6 +24,10 @@ class ProfilnaSlikaController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        if ($user->is_demo) {
+            return response()->json(['message' => 'Demo nalog ne može da se menja.'], 403);
+        }
+
         $cloudinary = $this->getCloudinary();
 
         $rezultat = $cloudinary->uploadApi()->upload(
@@ -80,8 +84,7 @@ class ProfilnaSlikaController extends Controller
         $user->save();
 
         return response()->json([
-            'message' => 'Profilna slika uspešno obrisana. Tamara',
-
+            'message' => 'Profilna slika uspešno obrisana.',
         ]);
     }
 }

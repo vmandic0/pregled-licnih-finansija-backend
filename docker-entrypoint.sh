@@ -32,6 +32,9 @@ php artisan cache:clear
 
 #Seed je idempotentan (firstOrCreate), pa je bezbedno da ide na svakom startu.
 #Mora ovde jer Render free plan nema Shell.
+# Render nema stalni scheduler, pa se istekli nalozi brisu i pri svakom startu.
+php artisan accounts:purge || echo "Brisanje naloga nije uspelo."
+
 echo "Pokrećem seed (kategorije, admin, demo nalog)..."
 php artisan db:seed --force
 

@@ -1,0 +1,23 @@
+name: Brisanje isteklih naloga
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pozovi backend
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "BACKEND_URL ili CRON_SECRET nisu podeseni, preskacem."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 120 --retry 3 --retry-delay 30 \
+            -X POST -H "X-Cron-Secret: $CRON_SECRET" -H "Accept: application/json" \
+            "$BACKEND_URL/api/odrzavanje/obrisi-naloge"

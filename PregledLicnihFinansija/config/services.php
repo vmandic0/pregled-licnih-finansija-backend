@@ -2,6 +2,9 @@
 
 return [
 
+    // Tajna za spoljasnji cron koji pokrece trajno brisanje naloga.
+    'cron' => ['secret' => env('CRON_SECRET')],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

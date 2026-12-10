@@ -57,6 +57,7 @@ class SubscriptionTransactionService
         $latest = $today ?? CarbonImmutable::now('Pacific/Kiritimati');
 
         $dueIds = Subskripcija::where('aktivna', true)
+            ->whereDoesntHave('klijent.user', fn ($user) => $user->whereNotNull('zakazano_brisanje_at'))
             ->whereDate('sledeci_datum', '<=', $latest->toDateString())
             ->when($klijentId !== null, fn ($query) => $query->where('klijent_id', $klijentId))
             ->pluck('id');
