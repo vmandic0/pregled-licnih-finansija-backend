@@ -22,12 +22,15 @@ class Transakcija extends Model
         'ponavljajuca_transakcija_id',
         'datum_dospeca',
         'izvor',
+        'valuta_original',
+        'kolicina_original',
     ];
 
     protected function casts(): array
     {
         return [
             'kolicina' => 'decimal:2',
+            'kolicina_original' => 'decimal:2',
             'datum' => 'date',
             'datum_dospeca' => 'date',
         ];

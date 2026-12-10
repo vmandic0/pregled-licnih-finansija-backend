@@ -24,6 +24,7 @@ class TransakcijaController extends Controller
         'kolicina' => 'required|numeric|decimal:0,2',
         'datum' => 'required|date',
         'izvor' => 'required|in:banka,kes',
+        'valuta' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Z]{3}$/'],
         'request_id' => 'sometimes|nullable|string|max:64',
     ]);
 
@@ -59,17 +60,27 @@ class TransakcijaController extends Controller
         }
     }
 
+    // Devizni unos: iznos je u stranoj valuti, a u dinarima se pamti vrednost po danasnjem kursu.
+    $devizna = $request->filled('valuta') && $request->valuta !== 'RSD' ? $request->valuta : null;
+    try {
+        $dinari = $currencyConversion->convert(
+            (float) $request->kolicina,
+            $devizna ?: ($klijent->preferred_currency ?: 'RSD'),
+            'RSD',
+        );
+    } catch (\RuntimeException $exception) {
+        return response()->json(['message' => $exception->getMessage()], 422);
+    }
+
     // createOrFirst: ako paralelni zahtev sa istim request_id prvi upise red, vraca taj red.
     $transakcija = Transakcija::createOrFirst([
         'klijent_id' => $klijent->id,
         'request_id' => $request->request_id,
     ], [
         'kategorija_id' => $request->kategorija_id,
-        'kolicina' => $currencyConversion->convert(
-            (float) $request->kolicina,
-            $klijent->preferred_currency ?: 'RSD',
-            'RSD',
-        ),
+        'kolicina' => $dinari,
+        'valuta_original' => $devizna,
+        'kolicina_original' => $devizna ? $request->kolicina : null,
         'datum' => $request->datum,
         'valuta' => 'RSD',
         'izvor' => $request->izvor,
@@ -119,7 +130,7 @@ class TransakcijaController extends Controller
 
     // Negativno stanje je dozvoljeno, korisnik samo dobija upozorenje (npr. zaboravio je podizanje sa bankomata).
     if ($kategorija->tip === 'trosak') {
-        $stanjeIzvora = $klijent->stanje()[$request->izvor];
+        $stanjeIzvora = app(\App\Services\StanjeService::class)->poValutama($klijent)[$devizna ?: 'RSD'][$request->izvor];
         if ($stanjeIzvora < 0) {
             $nazivIzvora = $request->izvor === 'kes' ? 'kešu' : 'banci';
             $upozorenjeStanje = "Stanje u {$nazivIzvora} je negativno. Proverite da li ste uneli sve prihode.";
@@ -219,6 +230,7 @@ class TransakcijaController extends Controller
             'pocetno' => [
                 'banka' => (float) $klijent->pocetno_stanje_banka,
                 'kes' => (float) $klijent->pocetno_stanje_kes,
+                'stednja' => (float) $klijent->pocetno_stanje_stednja,
             ],
             'ponudi_raspodelu' => !$klijent->raspodela_ponudjena,
             'valuta' => 'RSD',
@@ -230,6 +242,7 @@ class TransakcijaController extends Controller
         $validated = $request->validate([
             'banka' => 'required|numeric|decimal:0,2',
             'kes' => 'required|numeric|decimal:0,2',
+            'stednja' => 'sometimes|required|numeric|decimal:0,2',
         ]);
 
         $klijent = Klijent::where('user_id', $request->user()->id)->first();
@@ -243,6 +256,9 @@ class TransakcijaController extends Controller
             'pocetno_stanje_banka' => round($currencyConversion->convert((float) $validated['banka'], $valuta, 'RSD'), 2),
             'pocetno_stanje_kes' => round($currencyConversion->convert((float) $validated['kes'], $valuta, 'RSD'), 2),
             'raspodela_ponudjena' => true,
+            ...(isset($validated['stednja'])
+                ? ['pocetno_stanje_stednja' => round($currencyConversion->convert((float) $validated['stednja'], $valuta, 'RSD'), 2)]
+                : []),
         ]);
 
         if ($klijent->isPremium()) {
@@ -325,7 +341,14 @@ class TransakcijaController extends Controller
         }
 
         // Iznos se menja samo ako je poslat, da se neizmenjen iznos ne preracunava po novom kursu.
-        if (isset($validated['kolicina'])) {
+        if (isset($validated['kolicina']) && $transakcija->valuta_original) {
+            // Devizna transakcija zadrzava kurs sa unosa.
+            $validated['kolicina_original'] = $validated['kolicina'];
+            $validated['kolicina'] = round(
+                (float) $transakcija->kolicina * (float) $validated['kolicina'] / (float) $transakcija->kolicina_original,
+                2,
+            );
+        } elseif (isset($validated['kolicina'])) {
             $validated['kolicina'] = round($currencyConversion->convert(
                 (float) $validated['kolicina'],
                 $klijent->preferred_currency ?: 'RSD',
@@ -341,7 +364,8 @@ class TransakcijaController extends Controller
 
         $upozorenje = null;
         $transakcija->load('kategorija');
-        if ($transakcija->kategorija->tip === 'trosak' && $klijent->stanje()[$transakcija->izvor] < 0) {
+        $stanja = app(\App\Services\StanjeService::class)->poValutama($klijent);
+        if ($transakcija->kategorija->tip === 'trosak' && $stanja[$transakcija->valuta_original ?: 'RSD'][$transakcija->izvor] < 0) {
             $naziv = $transakcija->izvor === 'kes' ? 'kešu' : 'banci';
             $upozorenje = "Stanje u {$naziv} je negativno. Proverite da li ste uneli sve prihode.";
         }

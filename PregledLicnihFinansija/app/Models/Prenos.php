@@ -19,6 +19,7 @@ class Prenos extends Model
         'u',
         'datum',
         'request_id',
+        'valuta',
     ];
 
     protected function casts(): array

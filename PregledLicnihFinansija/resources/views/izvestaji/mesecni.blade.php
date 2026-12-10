@@ -31,7 +31,7 @@
                 <td>{{ $t->kategorija->naziv }}</td>
                 <td>{{ $t->kategorija->tip }}</td>
                 <td>{{ $t->izvor === 'kes' ? 'Keš' : 'Banka' }}</td>
-                <td>{{ $t->kolicina }}</td>
+                <td>{{ $t->kolicina }}@if($t->valuta_original) ({{ $t->kolicina_original }} {{ $t->valuta_original }})@endif</td>
             </tr>
             @endforeach
         </tbody>

@@ -258,7 +258,7 @@ class BankCashBalanceTest extends TestCase
         $stanje = $klijent->stanje();
         $this->assertGreaterThan(0, $stanje['banka']);
         $this->assertGreaterThan(0, $stanje['kes']);
-        $this->assertSame(round($stanje['banka'] + $stanje['kes'], 2), $stanje['ukupno']);
+        $this->assertSame(round($stanje['banka'] + $stanje['kes'] + $stanje['stednja'], 2), $stanje['ukupno']);
     }
 
     public function test_redistribution_moves_money_between_sources_without_changing_the_total(): void

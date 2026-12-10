@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\Kredit;
+use App\Services\CurrencyConversionService;
+use App\Services\StanjeService;
 use App\Models\Transakcija;
 use App\Models\GrupnaTransakcija;
 use App\Models\UdeoUGrupnojTransakciji;
@@ -19,6 +21,7 @@ class Klijent extends Model
         'preferred_currency',
         'pocetno_stanje_banka',
         'pocetno_stanje_kes',
+        'pocetno_stanje_stednja',
         'raspodela_ponudjena',
     ];
 
@@ -29,6 +32,7 @@ class Klijent extends Model
             'premium_klijent' => 'boolean',
             'pocetno_stanje_banka' => 'decimal:2',
             'pocetno_stanje_kes' => 'decimal:2',
+            'pocetno_stanje_stednja' => 'decimal:2',
             'raspodela_ponudjena' => 'boolean',
         ];
     }
@@ -70,56 +74,38 @@ class Klijent extends Model
     }
     public function azurirajNetWorth(): void
     {
-        $prihodi = Transakcija::where('klijent_id', $this->id)
-            ->whereHas('kategorija', fn($q) => $q->where('tip', 'prihod'))
-            ->sum('kolicina');
+        $stanja = app(StanjeService::class)->poValutama($this);
+        $ukupno = array_sum($stanja['RSD']);
 
-        $troskovi = Transakcija::where('klijent_id', $this->id)
-            ->whereHas('kategorija', fn($q) => $q->where('tip', 'trosak'))
-            ->sum('kolicina');
+        // Devize ulaze po trenutnom kursu; ako kurs nije dostupan, preskacu se da unos ne bi pao.
+        foreach ($stanja as $valuta => $mesta) {
+            if ($valuta === 'RSD') {
+                continue;
+            }
+            try {
+                $ukupno += app(CurrencyConversionService::class)->convert(array_sum($mesta), $valuta, 'RSD');
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
 
         $dugovi = Kredit::where('klijent_id', $this->id)
             ->get()
             ->sum(fn($k) => $k->pozajmljenaCifra * (1 + $k->kamatnaStopa / 100));
 
-        $pocetno = (float) $this->pocetno_stanje_banka + (float) $this->pocetno_stanje_kes;
-
-        $this->net_worth = round($pocetno + $prihodi - $troskovi - $dugovi, 2);
+        $this->net_worth = round($ukupno - $dugovi, 2);
         $this->save();
     }
+
     /**
-     * Stanje po izvoru sredstava: pocetno stanje + prihodi - troskovi - uplaceni udeli u grupama + prenosi (primljeni - poslati).
-     * Sve u RSD. Udeli u grupama nisu transakcije, pa ne ulaze u statistiku prihoda i troskova.
+     * Dinarsko stanje po mestu. Devize se vode odvojeno (StanjeService).
      *
-     * @return array{banka: float, kes: float, ukupno: float}
+     * @return array{banka: float, kes: float, stednja: float, ukupno: float}
      */
     public function stanje(): array
     {
-        $stanje = [];
-
-        foreach (['banka', 'kes'] as $izvor) {
-            $prihodi = (float) Transakcija::where('klijent_id', $this->id)
-                ->where('izvor', $izvor)
-                ->whereHas('kategorija', fn ($q) => $q->where('tip', 'prihod'))
-                ->sum('kolicina');
-            $troskovi = (float) Transakcija::where('klijent_id', $this->id)
-                ->where('izvor', $izvor)
-                ->whereHas('kategorija', fn ($q) => $q->where('tip', 'trosak'))
-                ->sum('kolicina');
-            $udeli = (float) UdeoUGrupnojTransakciji::where('klijent_id', $this->id)
-                ->where('izvor', $izvor)
-                ->sum('iznosUdela');
-
-            $primljeno = (float) Prenos::where('klijent_id', $this->id)->where('u', $izvor)->sum('iznos');
-            $poslato = (float) Prenos::where('klijent_id', $this->id)->where('iz', $izvor)->sum('iznos');
-
-            $stanje[$izvor] = round(
-                (float) $this->{"pocetno_stanje_{$izvor}"} + $prihodi - $troskovi - $udeli + $primljeno - $poslato,
-                2,
-            );
-        }
-
-        $stanje['ukupno'] = round($stanje['banka'] + $stanje['kes'], 2);
+        $stanje = app(StanjeService::class)->poValutama($this)['RSD'];
+        $stanje['ukupno'] = round(array_sum($stanje), 2);
 
         return $stanje;
     }

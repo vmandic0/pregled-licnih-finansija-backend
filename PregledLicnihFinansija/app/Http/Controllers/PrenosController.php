@@ -21,8 +21,9 @@ class PrenosController extends Controller
     public function store(Request $request, CurrencyConversionService $currencyConversion)
     {
         $validated = $request->validate([
-            'iz' => 'required|in:banka,kes',
-            'u' => 'required|in:banka,kes|different:iz',
+            'iz' => 'required|in:banka,kes,stednja',
+            'u' => 'required|in:banka,kes,stednja|different:iz',
+            'valuta' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Z]{3}$/'],
             'iznos' => 'required|numeric|decimal:0,2|gt:0',
             'datum' => 'required|date',
             'request_id' => 'sometimes|nullable|string|max:64',
@@ -39,15 +40,18 @@ class PrenosController extends Controller
             }
         }
 
+        // Devizni iznos se cuva kakav jeste; dinarski se unosi u preferiranoj valuti.
+        $valuta = $validated['valuta'] ?? 'RSD';
+        $iznos = $valuta === 'RSD'
+            ? $currencyConversion->convert((float) $validated['iznos'], $klijent->preferred_currency ?: 'RSD', 'RSD')
+            : (float) $validated['iznos'];
+
         $prenos = Prenos::createOrFirst([
             'klijent_id' => $klijent->id,
             'request_id' => $validated['request_id'] ?? null,
         ], [
-            'iznos' => round($currencyConversion->convert(
-                (float) $validated['iznos'],
-                $klijent->preferred_currency ?: 'RSD',
-                'RSD',
-            ), 2),
+            'iznos' => round($iznos, 2),
+            'valuta' => $valuta,
             'iz' => $validated['iz'],
             'u' => $validated['u'],
             'datum' => $validated['datum'],
@@ -55,8 +59,8 @@ class PrenosController extends Controller
 
         // Negativno stanje je dozvoljeno, korisnik samo dobija upozorenje.
         $upozorenje = null;
-        if ($klijent->stanje()[$validated['iz']] < 0) {
-            $naziv = $validated['iz'] === 'kes' ? 'kešu' : 'banci';
+        if (app(\App\Services\StanjeService::class)->poValutama($klijent)[$valuta][$validated['iz']] < 0) {
+            $naziv = ['banka' => 'banci', 'kes' => 'kešu', 'stednja' => 'štednji'][$validated['iz']];
             $upozorenje = "Stanje u {$naziv} je negativno. Proverite da li ste uneli sve prihode.";
         }
 

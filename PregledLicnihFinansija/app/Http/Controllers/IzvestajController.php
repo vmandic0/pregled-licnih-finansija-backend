@@ -179,7 +179,7 @@ class IzvestajController extends Controller
 
         $callback = function() use ($podaci) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['ID', 'Datum', 'Kategorija', 'Tip', 'Izvor', 'Iznos']);
+            fputcsv($file, ['ID', 'Datum', 'Kategorija', 'Tip', 'Izvor', 'Iznos', 'Devizni iznos']);
 
             foreach ($podaci['transakcije'] as $t) {
                 fputcsv($file, [
@@ -189,6 +189,7 @@ class IzvestajController extends Controller
                     $t->kategorija->tip,
                     $t->izvor === 'kes' ? 'Keš' : 'Banka',
                     $t->kolicina,
+                    $t->valuta_original ? "{$t->kolicina_original} {$t->valuta_original}" : '',
                 ]);
             }
 

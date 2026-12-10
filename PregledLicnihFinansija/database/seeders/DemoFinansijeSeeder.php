@@ -37,7 +37,15 @@ class DemoFinansijeSeeder extends Seeder
         $klijent->update([
             'pocetno_stanje_banka' => 85000,
             'pocetno_stanje_kes' => 12000,
+            'pocetno_stanje_stednja' => 60000,
         ]);
+
+        foreach ([['EUR', 'stednja', 500], ['EUR', 'kes', 120]] as [$valuta, $mesto, $iznos]) {
+            \App\Models\DeviznoPocetnoStanje::firstOrCreate(
+                ['klijent_id' => $klijent->id, 'valuta' => $valuta, 'izvor' => $mesto],
+                ['iznos' => $iznos],
+            );
+        }
 
         // [dana unazad, kategorija, iznos, izvor]
         $transakcije = [
