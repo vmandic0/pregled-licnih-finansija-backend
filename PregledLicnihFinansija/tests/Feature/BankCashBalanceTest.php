@@ -260,4 +260,36 @@ class BankCashBalanceTest extends TestCase
         $this->assertGreaterThan(0, $stanje['kes']);
         $this->assertSame(round($stanje['banka'] + $stanje['kes'], 2), $stanje['ukupno']);
     }
+
+    public function test_redistribution_moves_money_between_sources_without_changing_the_total(): void
+    {
+        // Stare transakcije su sve na banci.
+        $this->unesi($this->prihod, 50000, 'banka')->assertCreated();
+        $this->actingAs($this->user)->getJson('/api/stanje')->assertJsonPath('ponudi_raspodelu', true);
+
+        $this->actingAs($this->user)->putJson('/api/stanje/raspodela', ['kes' => 10000])
+            ->assertOk()
+            ->assertJsonPath('banka', 40000)
+            ->assertJsonPath('kes', 10000)
+            ->assertJsonPath('ukupno', 50000);
+
+        // Ponovna raspodela postavlja novo stanje, ne sabira se sa prethodnom.
+        $this->actingAs($this->user)->putJson('/api/stanje/raspodela', ['kes' => 3000])
+            ->assertJsonPath('banka', 47000)
+            ->assertJsonPath('kes', 3000)
+            ->assertJsonPath('ukupno', 50000);
+
+        $this->actingAs($this->user)->getJson('/api/stanje')->assertJsonPath('ponudi_raspodelu', false);
+        $this->actingAs($this->user)->getJson('/api/prenosi')->assertJsonCount(0);
+        $this->actingAs($this->user)->putJson('/api/stanje/raspodela', ['kes' => -1])->assertUnprocessable();
+    }
+
+    public function test_skipping_the_offer_hides_it_without_changing_balances(): void
+    {
+        $this->actingAs($this->user)->postJson('/api/stanje/raspodela/preskoci')->assertOk();
+
+        $this->actingAs($this->user)->getJson('/api/stanje')
+            ->assertJsonPath('ponudi_raspodelu', false)
+            ->assertJsonPath('ukupno', 0);
+    }
 }

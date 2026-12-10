@@ -220,6 +220,7 @@ class TransakcijaController extends Controller
                 'banka' => (float) $klijent->pocetno_stanje_banka,
                 'kes' => (float) $klijent->pocetno_stanje_kes,
             ],
+            'ponudi_raspodelu' => !$klijent->raspodela_ponudjena,
             'valuta' => 'RSD',
         ]);
     }
@@ -241,6 +242,7 @@ class TransakcijaController extends Controller
         $klijent->update([
             'pocetno_stanje_banka' => round($currencyConversion->convert((float) $validated['banka'], $valuta, 'RSD'), 2),
             'pocetno_stanje_kes' => round($currencyConversion->convert((float) $validated['kes'], $valuta, 'RSD'), 2),
+            'raspodela_ponudjena' => true,
         ]);
 
         if ($klijent->isPremium()) {
@@ -248,6 +250,44 @@ class TransakcijaController extends Controller
         }
 
         return response()->json([...$klijent->stanje(), 'valuta' => 'RSD']);
+    }
+
+    // Raspodela postojeceg novca: korisnik kaze koliko je od ukupnog iznosa u kesu.
+    // Pocetna stanja se pomeraju za isti iznos u suprotnim smerovima, pa ukupno ostaje isto.
+    public function rasporedi(Request $request, CurrencyConversionService $currencyConversion)
+    {
+        $validated = $request->validate([
+            'kes' => 'required|numeric|decimal:0,2|min:0',
+        ]);
+
+        $klijent = Klijent::where('user_id', $request->user()->id)->first();
+
+        if (!$klijent) {
+            return response()->json(['message' => 'Korisnik nije klijent.'], 403);
+        }
+
+        $kes = round($currencyConversion->convert(
+            (float) $validated['kes'],
+            $klijent->preferred_currency ?: 'RSD',
+            'RSD',
+        ), 2);
+        $razlika = round($kes - $klijent->stanje()['kes'], 2);
+
+        $klijent->update([
+            'pocetno_stanje_kes' => round((float) $klijent->pocetno_stanje_kes + $razlika, 2),
+            'pocetno_stanje_banka' => round((float) $klijent->pocetno_stanje_banka - $razlika, 2),
+            'raspodela_ponudjena' => true,
+        ]);
+
+        return response()->json([...$klijent->stanje(), 'valuta' => 'RSD']);
+    }
+
+    // Korisnik je zatvorio ponudjeni prozor, ne prikazuje se ponovo automatski.
+    public function preskociRaspodelu(Request $request)
+    {
+        Klijent::where('user_id', $request->user()->id)->update(['raspodela_ponudjena' => true]);
+
+        return response()->json(['message' => 'U redu.']);
     }
 
     // Izmena transakcije (kategorija, iznos, datum, izvor sredstava)

@@ -68,6 +68,8 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
     Route::post('/prenosi', [PrenosController::class, 'store']);
     Route::delete('/prenosi/{id}', [PrenosController::class, 'destroy']);
     Route::put('/stanje/pocetno', [TransakcijaController::class, 'postaviPocetnoStanje']);
+    Route::put('/stanje/raspodela', [TransakcijaController::class, 'rasporedi']);
+    Route::post('/stanje/raspodela/preskoci', [TransakcijaController::class, 'preskociRaspodelu']);
     Route::put('/transakcije/{id}', [TransakcijaController::class, 'update']);
     Route::delete('/transakcije/{id}', [TransakcijaController::class, 'destroy']);
 

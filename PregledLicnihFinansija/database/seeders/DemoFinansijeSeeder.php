@@ -23,6 +23,9 @@ class DemoFinansijeSeeder extends Seeder
         $demo = User::where('email', 'demo@fintrack.test')->first();
         $klijent = $demo ? Klijent::where('user_id', $demo->id)->first() : null;
 
+        // Posetiocima demo naloga se prozor za raspodelu ne otvara sam.
+        $klijent?->update(['raspodela_ponudjena' => true]);
+
         // Ako demo nalog vec ima podataka, ne dira se ono sto je posetilac uneo.
         if (!$klijent || Transakcija::where('klijent_id', $klijent->id)->exists()) {
             return;

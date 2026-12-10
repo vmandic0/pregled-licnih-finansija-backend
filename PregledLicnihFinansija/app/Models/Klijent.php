@@ -19,6 +19,7 @@ class Klijent extends Model
         'preferred_currency',
         'pocetno_stanje_banka',
         'pocetno_stanje_kes',
+        'raspodela_ponudjena',
     ];
 
     protected function casts(): array
@@ -28,6 +29,7 @@ class Klijent extends Model
             'premium_klijent' => 'boolean',
             'pocetno_stanje_banka' => 'decimal:2',
             'pocetno_stanje_kes' => 'decimal:2',
+            'raspodela_ponudjena' => 'boolean',
         ];
     }
 
