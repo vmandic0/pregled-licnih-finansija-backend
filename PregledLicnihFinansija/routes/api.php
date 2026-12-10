@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KategorijaController;
 use App\Http\Controllers\TransakcijaController;
 use App\Http\Controllers\PrenosController;
+use App\Http\Controllers\LozinkaController;
 use App\Http\Controllers\LimitController;
 use App\Http\Controllers\KreditController;
 use App\Http\Controllers\KlijentController;
@@ -217,10 +218,18 @@ Route::middleware(['auth:sanctum', 'throttle:authenticated-api', SyncUserTimezon
         Route::post('/grupe/{id}/uplati', [GrupnaTransakcijaController::class, 'uplatiUdeo']);
         Route::post('/grupe/{id}/dodaj-clana', [GrupnaTransakcijaController::class, 'dodajClana']);
         Route::delete('/grupe/{id}', [GrupnaTransakcijaController::class, 'destroy']);
+        Route::post('/grupe/{id}/napusti', [GrupnaTransakcijaController::class, 'napusti']);
+        Route::post('/grupe/{id}/vlasnik', [GrupnaTransakcijaController::class, 'prenesiVlasnistvo']);
     });
 
     Route::get('/profil', [KlijentController::class, 'profil']);
     Route::get('/rezervisana-sredstva', [KlijentController::class, 'reservedFunds']);
+
+    // Promena lozinke
+    Route::middleware('throttle:password-change')->group(function () {
+        Route::post('/lozinka/link', [LozinkaController::class, 'link']);
+        Route::post('/lozinka/promeni', [LozinkaController::class, 'promeni']);
+    });
 
     // Konverzija valuta
     Route::get('/valute', [KonverzijaController::class, 'valute']);

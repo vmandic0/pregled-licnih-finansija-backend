@@ -15,6 +15,7 @@ class UdeoUGrupnojTransakciji extends Model
         'valuta',
         'datumUplate',
         'izvor',
+        'napustio_at',
     ];
 
     protected function casts(): array
@@ -22,6 +23,7 @@ class UdeoUGrupnojTransakciji extends Model
         return [
             'iznosUdela' => 'double',
             'datumUplate' => 'date',
+            'napustio_at' => 'datetime',
         ];
     }
 

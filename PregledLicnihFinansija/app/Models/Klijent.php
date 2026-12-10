@@ -33,6 +33,16 @@ class Klijent extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Gde god da se premium ukine, klijent izlazi iz grupnih transakcija.
+        static::updated(function (self $klijent): void {
+            if ($klijent->wasChanged('premium_klijent') && !$klijent->premium_klijent) {
+                app(\App\Services\GrupaClanstvoService::class)->ukloniZbogPremiuma($klijent);
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

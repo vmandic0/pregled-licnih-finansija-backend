@@ -43,6 +43,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(3)->by($request->ip());
         });
 
+        RateLimiter::for('password-change', function (Request $request): Limit {
+            return Limit::perMinute(5)->by('password-change|'.$request->user()->getAuthIdentifier());
+        });
+
         RateLimiter::for('authenticated-api', function (Request $request): Limit {
             return Limit::perMinute(60)->by(
                 (string) $request->user()->getAuthIdentifier()

@@ -9,6 +9,7 @@ use App\Models\UdeoUGrupnojTransakciji;
 use App\Models\User;
 use App\Services\CurrencyConversionService;
 use App\Services\FinanceNotificationService;
+use App\Services\GrupaClanstvoService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -120,7 +121,7 @@ class GrupnaTransakcijaController extends Controller
         $search = trim((string) $request->input('pretraga', ''));
 
         $alreadyInGroup = $grupaId
-            ? UdeoUGrupnojTransakciji::where('grupna_transakcija_id', $grupaId)->pluck('klijent_id')
+            ? UdeoUGrupnojTransakciji::where('grupna_transakcija_id', $grupaId)->whereNull('napustio_at')->pluck('klijent_id')
             : collect();
 
         $users = Klijent::query()
@@ -171,6 +172,12 @@ class GrupnaTransakcijaController extends Controller
         $pozivi = [];
 
         foreach ($clanovi as $clanId) {
+            // Stari odgovoren ili istekao poziv se uklanja, da clan koji je izasao moze ponovo da bude pozvan.
+            GrupnaTransakcijaPoziv::where('grupna_transakcija_id', $grupa->id)
+                ->where('pozvani_id', $clanId)
+                ->where('status', '!=', 'na_cekanju')
+                ->delete();
+
             $pozvani = Klijent::with('user')->find($clanId);
             if (!$pozvani || !$pozvani->isPremium()) {
                 Log::warning('Poziv za grupnu transakciju je preskočen.', [
@@ -262,7 +269,7 @@ class GrupnaTransakcijaController extends Controller
 
         if ($accepted) {
             UdeoUGrupnojTransakciji::firstOrCreate(
-                ['grupna_transakcija_id' => $poziv->grupna_transakcija_id, 'klijent_id' => $klijent->id],
+                ['grupna_transakcija_id' => $poziv->grupna_transakcija_id, 'klijent_id' => $klijent->id, 'napustio_at' => null],
                 ['iznosUdela' => 0, 'datumUplate' => $request->user()->today()],
             );
         }
@@ -298,7 +305,7 @@ class GrupnaTransakcijaController extends Controller
         }
 
         $grupe = GrupnaTransakcija::where('kreator_id', $klijent->id)
-            ->orWhereHas('udeli', fn($q) => $q->where('klijent_id', $klijent->id))
+            ->orWhereHas('udeli', fn($q) => $q->where('klijent_id', $klijent->id)->whereNull('napustio_at'))
             ->with(['udeli.klijent.user', 'pozivi.pozvani.user'])
             ->get()
             ->map(function($grupa) {
@@ -325,7 +332,7 @@ class GrupnaTransakcijaController extends Controller
 
         // Proveri da li je korisnik kreator ili clan grupe
         $jeKreator = $grupa->kreator_id === $klijent->id;
-        $jeClan = $grupa->udeli->contains('klijent_id', $klijent->id);
+        $jeClan = $grupa->udeli->whereNull('napustio_at')->contains('klijent_id', $klijent->id);
 
         if (!$jeKreator && !$jeClan) {
             return response()->json(['message' => 'Nemate pristup ovoj grupi.'], 403);
@@ -360,9 +367,7 @@ class GrupnaTransakcijaController extends Controller
         }
 
         // Proveri da li je klijent clan grupe
-        $jeClan = UdeoUGrupnojTransakciji::where('grupna_transakcija_id', $id)
-            ->where('klijent_id', $klijent->id)
-            ->exists();
+        $jeClan = app(GrupaClanstvoService::class)->jeAktivanClan((int) $id, $klijent->id);
 
         if (!$jeClan) {
             return response()->json(['message' => 'Niste clan ove grupe.'], 403);
@@ -432,9 +437,7 @@ class GrupnaTransakcijaController extends Controller
         }
 
         // Proveri da li je vec clan
-        $vecClan = UdeoUGrupnojTransakciji::where('grupna_transakcija_id', $id)
-            ->where('klijent_id', $request->klijent_id)
-            ->exists();
+        $vecClan = app(GrupaClanstvoService::class)->jeAktivanClan((int) $id, (int) $request->klijent_id);
 
         if ($vecClan) {
             return response()->json(['message' => 'Korisnik je vec clan grupe.'], 400);
@@ -475,17 +478,61 @@ class GrupnaTransakcijaController extends Controller
             return response()->json(['message' => 'Grupa uspešno obrisana.', 'zatvorena' => false]);
         }
 
-        if (!$grupa->jeZatvorena()) {
-            $grupa->update(['zatvorena_at' => now()]);
-            GrupnaTransakcijaPoziv::where('grupna_transakcija_id', $grupa->id)
-                ->where('status', 'na_cekanju')
-                ->update(['status' => 'istekao', 'odgovoreno_at' => now()]);
-        }
+        app(GrupaClanstvoService::class)->zatvori($grupa);
 
         return response()->json([
             'message' => 'Grupa je zatvorena. Uplaćeni udeli ostaju evidentirani kao potrošeni.',
             'zatvorena' => true,
             'grupa' => $grupa->fresh(),
         ]);
+    }
+
+    // Clan izlazi iz aktivne grupe. Njegove uplate ostaju.
+    public function napusti(Request $request, int $id, GrupaClanstvoService $clanstvo)
+    {
+        $klijent = Klijent::where('user_id', $request->user()->id)->firstOrFail();
+        $grupa = GrupnaTransakcija::findOrFail($id);
+
+        if (!$clanstvo->jeAktivanClan($grupa->id, $klijent->id)) {
+            return response()->json(['message' => 'Niste clan ove grupe.'], 403);
+        }
+
+        if ($grupa->jeZatvorena()) {
+            return response()->json(['message' => 'Grupa je već zatvorena.'], 422);
+        }
+
+        if ($grupa->kreator_id === $klijent->id) {
+            return response()->json(['message' => 'Vlasnik prvo mora da prenese vlasništvo ili zatvori grupu.'], 422);
+        }
+
+        $clanstvo->napusti($grupa, $klijent->id);
+
+        return response()->json(['message' => 'Izašli ste iz grupe.']);
+    }
+
+    // Vlasnik prenosi vlasnistvo na drugog aktivnog clana.
+    public function prenesiVlasnistvo(Request $request, int $id, GrupaClanstvoService $clanstvo)
+    {
+        $validated = $request->validate(['klijent_id' => 'required|integer|exists:klijenti,id']);
+        $klijent = Klijent::where('user_id', $request->user()->id)->firstOrFail();
+        $grupa = GrupnaTransakcija::where('kreator_id', $klijent->id)->find($id);
+
+        if (!$grupa) {
+            return response()->json(['message' => 'Nemate pristup ovoj grupi.'], 403);
+        }
+
+        if ($grupa->jeZatvorena()) {
+            return response()->json(['message' => 'Grupa je zatvorena.'], 422);
+        }
+
+        $novi = Klijent::with('user')->findOrFail($validated['klijent_id']);
+
+        if ($novi->id === $klijent->id || !$clanstvo->jeAktivanClan($grupa->id, $novi->id) || !$novi->isPremium()) {
+            return response()->json(['message' => 'Vlasništvo može da preuzme samo drugi aktivni premium član.'], 422);
+        }
+
+        $clanstvo->prenesiVlasnistvo($grupa, $novi);
+
+        return response()->json(['message' => 'Vlasništvo je preneto.']);
     }
 }
