@@ -15,8 +15,8 @@ class RegisterAgeTest extends TestCase
         $response = $this->postJson('/api/register', [
             'name' => 'Test Korisnik',
             'email' => 'test@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Lozinka-12345',
+            'password_confirmation' => 'Lozinka-12345',
         ]);
 
         $response
@@ -33,8 +33,8 @@ class RegisterAgeTest extends TestCase
             ->postJson('/api/register', [
                 'name' => 'Test Korisnik',
                 'email' => 'test@example.com',
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
+                'password' => 'Lozinka-12345',
+                'password_confirmation' => 'Lozinka-12345',
                 'age_confirmed' => true,
             ]);
 

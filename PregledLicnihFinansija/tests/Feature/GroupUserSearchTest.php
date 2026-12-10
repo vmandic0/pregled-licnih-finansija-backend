@@ -65,8 +65,8 @@ class GroupUserSearchTest extends TestCase
     public function test_registration_cannot_create_a_demo_account(): void
     {
         $this->withHeader('Origin', 'http://localhost:5173')->postJson('/api/register', [
-            'name' => 'Neko', 'email' => 'neko@example.com', 'password' => 'password123',
-            'password_confirmation' => 'password123', 'age_confirmed' => true, 'is_demo' => true,
+            'name' => 'Neko', 'email' => 'neko@example.com', 'password' => 'Lozinka-12345',
+            'password_confirmation' => 'Lozinka-12345', 'age_confirmed' => true, 'is_demo' => true,
         ])->assertCreated();
 
         $this->assertDatabaseHas('users', ['email' => 'neko@example.com', 'is_demo' => false]);

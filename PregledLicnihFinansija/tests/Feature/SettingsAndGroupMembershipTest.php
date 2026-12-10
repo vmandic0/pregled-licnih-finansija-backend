@@ -115,7 +115,7 @@ class SettingsAndGroupMembershipTest extends TestCase
     public function test_password_change_needs_old_password_and_a_fresh_link(): void
     {
         $user = $this->client();
-        $data = ['password' => 'novalozinka123', 'password_confirmation' => 'novalozinka123'];
+        $data = ['password' => 'NovaLozinka-123', 'password_confirmation' => 'NovaLozinka-123'];
 
         $token = $this->actingAs($user)->postJson('/api/lozinka/link')->assertOk()->json('token');
 
@@ -123,12 +123,12 @@ class SettingsAndGroupMembershipTest extends TestCase
             ->assertUnprocessable();
         $this->actingAs($user)->postJson('/api/lozinka/promeni', $data + ['token' => $token, 'trenutna_lozinka' => 'staralozinka1'])
             ->assertOk();
-        $this->assertTrue(Hash::check('novalozinka123', $user->fresh()->password));
+        $this->assertTrue(Hash::check('NovaLozinka-123', $user->fresh()->password));
 
         // Token je jednokratan.
         $this->actingAs($user->fresh())->postJson('/api/lozinka/promeni', [
-            'token' => $token, 'trenutna_lozinka' => 'novalozinka123',
-            'password' => 'jostreca12345', 'password_confirmation' => 'jostreca12345',
+            'token' => $token, 'trenutna_lozinka' => 'NovaLozinka-123',
+            'password' => 'JosTreca-12345', 'password_confirmation' => 'JosTreca-12345',
         ])->assertStatus(410);
     }
 
@@ -141,7 +141,7 @@ class SettingsAndGroupMembershipTest extends TestCase
 
         $this->actingAs($user)->postJson('/api/lozinka/promeni', [
             'token' => $token, 'trenutna_lozinka' => 'staralozinka1',
-            'password' => 'novalozinka123', 'password_confirmation' => 'novalozinka123',
+            'password' => 'NovaLozinka-123', 'password_confirmation' => 'NovaLozinka-123',
         ])->assertStatus(410);
     }
 
@@ -151,5 +151,20 @@ class SettingsAndGroupMembershipTest extends TestCase
         $user->forceFill(['is_demo' => true])->save();
 
         $this->actingAs($user)->postJson('/api/lozinka/link')->assertForbidden();
+    }
+
+    public function test_new_passwords_must_meet_all_requirements(): void
+    {
+        $register = fn (string $password) => $this->withHeader('Origin', 'http://localhost:5173')->postJson('/api/register', [
+            'name' => 'Novi', 'email' => 'novi@example.com', 'password' => $password,
+            'password_confirmation' => $password, 'age_confirmed' => true,
+        ]);
+
+        // Prekratka, bez velikog, bez malog, bez broja, bez simbola.
+        foreach (['Abcdef-1234', 'abcdefgh-123', 'ABCDEFGH-123', 'Abcdefgh-ijk', 'Abcdefgh1234'] as $slaba) {
+            $register($slaba)->assertUnprocessable()->assertJsonValidationErrors('password');
+        }
+
+        $register('Abcdefgh-123')->assertCreated();
     }
 }

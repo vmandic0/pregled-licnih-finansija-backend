@@ -68,14 +68,12 @@ class AppServiceProvider extends ServiceProvider
             app()->isProduction(),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
-        );
+        // Isti zahtevi u svim okruzenjima i na frontendu (PasswordRules.jsx). Provera procurelih
+        // lozinki zove spoljni servis, pa se preskace u testovima.
+        Password::defaults(function (): Password {
+            $rule = Password::min(12)->mixedCase()->letters()->numbers()->symbols();
+
+            return app()->runningUnitTests() ? $rule : $rule->uncompromised();
+        });
     }
 }
